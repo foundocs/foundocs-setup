@@ -196,3 +196,30 @@ test('stdio bridge negotiates the unified tree per tool and retains explicit arg
   await f.call('move_docs');
   assert.deepEqual(f.calls.at(-1).arguments, { project_id: f.projectId });
 });
+
+test('stdio bridge defaults retrieval context only for index calls on compatible servers', async t => {
+  const index = scopeTool('get_project_context');
+  index.inputSchema.properties.view = { const: 'index' };
+  index.inputSchema.properties.includeRetrievalContext = { const: true };
+  const search = scopeTool('search_docs');
+  search.inputSchema.properties.view = { const: 'preview' };
+  const options = { pages: [[index, search]], raw: true, skipDiscovery: true, result: { content: [] } };
+  const f = await bridge(t, options);
+
+  await f.call('get_project_context', { view: 'index', scope: 'project' });
+  await f.call('get_project_context');
+  await f.call('search_docs', { query: 'migration' });
+  await f.call('search_docs', { query: 'migration', view: 'preview' });
+  assert.deepEqual(f.calls.map(call => call.arguments), [
+    { project_id: f.projectId, view: 'index', scope: 'project', includeRetrievalContext: true },
+    { project_id: f.projectId, scope: 'all' },
+    { project_id: f.projectId, scope: 'all', query: 'migration' },
+    { project_id: f.projectId, scope: 'all', query: 'migration', view: 'preview' },
+  ]);
+
+  // The host can keep its cached call shape after the live server changes.
+  options.pages = [[scopeTool('get_project_context'), search]];
+  await f.client.listTools(undefined, { cacheMode: 'refresh' });
+  await f.call('get_project_context', { view: 'index' });
+  assert.deepEqual(f.calls.at(-1).arguments, { project_id: f.projectId, scope: 'all', view: 'index' });
+});

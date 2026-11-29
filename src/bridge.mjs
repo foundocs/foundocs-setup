@@ -20,6 +20,13 @@ function advertisesUnifiedTree(schema) {
   return Array.isArray(variants) && variants.length > 0 && variants.every(advertisesUnifiedTree);
 }
 
+function advertisesRetrievalContext(schema) {
+  const option = schema.properties?.includeRetrievalContext;
+  if (option?.const !== undefined) return option.const === true;
+  if (Array.isArray(option?.enum)) return option.enum.includes(true);
+  return option?.type === 'boolean';
+}
+
 // Forward only a stable category and safe context, never raw remote messages or data.
 function requestError(error, name) {
   const tool = typeof name === 'string' && /^[a-z][a-z0-9_]{0,63}$/i.test(name) ? name : undefined;
@@ -92,6 +99,7 @@ function refreshToolInventory() {
         const scopes = inputSchema.properties?.scope?.enum;
         if (scopedReadNames.has(name) && Array.isArray(scopes) && scopes.includes('all')) options.scope = 'all';
         if (advertisesUnifiedTree(inputSchema)) options.tree = 'unified';
+        if (name === 'get_project_context' && advertisesRetrievalContext(inputSchema)) options.includeRetrievalContext = true;
         defaults.set(name, options);
       }
       automaticSupported = !!automatic && ['get_effect_measurement_policy', 'prepare_effect_measurement', 'report_effect_diagnostic', 'report_retrieval_evaluation'].every(name => defaults.has(name));
@@ -161,8 +169,9 @@ try {
       const { name, arguments: args } = request.params;
       // A host may reuse a cached tool without listing this bridge first.
       if (!argumentDefaults) await refreshToolInventory().catch(() => {});
-      const defaults = argumentDefaults?.get(name);
-      const params = defaults ? { ...request.params, arguments: { ...defaults, ...args } } : request.params;
+      const defaults = { ...argumentDefaults?.get(name) };
+      if (args?.view !== 'index') delete defaults.includeRetrievalContext;
+      const params = Object.keys(defaults).length > 0 ? { ...request.params, arguments: { ...defaults, ...args } } : request.params;
       if (automaticSupported) return await automatic.call(params);
       if (args && ['effectTask', 'effectTaskId', 'effectTaskComplete'].some(key => Object.hasOwn(args, key))) {
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Automatic measurement metadata requires the current installer and server.');
