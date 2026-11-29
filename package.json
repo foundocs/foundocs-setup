@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.3.27",
+  "version": "0.3.28",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Answer project questions from the first lookup with original Markdown passages, document links and versions. The bridge tracks this read for optional effect measurement."
+    "summary": "Preview retrieval guidance before opening a document. The bundled skills record actual read feedback and use it to prepare guidance during explicitly requested Dreaming."
   },
   "type": "module",
   "bin": {
