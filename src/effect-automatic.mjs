@@ -5,6 +5,7 @@ import { readJson, saveJson, privateDir } from './effect-storage.mjs';
 import { UUID, hash, validateBrief } from './effect-core.mjs';
 
 export const effectReads = new Set(['get_project_context', 'search_docs', 'explore_docs', 'get_doc', 'get_docs']);
+const evaluationTools = new Set(['report_retrieval_evaluation', 'report_retrieval_evaluations']);
 const reasons = new Set(['consent_required', 'missing_preparation', 'late_preparation', 'working_model_unavailable', 'unsupported_runner', 'runner_not_configured', 'isolation_unavailable', 'connection_unavailable', 'permission_denied', 'snapshot_unavailable', 'context_unavailable', 'budget_admission_denied', 'concurrency_limit', 'daily_run_limit', 'not_sampled', 'disabled', 'no_beneficial_retrieval', 'expired_preparation', 'duplicate_task', 'report_pending', 'local_failure', 'incomplete_evaluation']);
 const safeReason = e => reasons.has(e?.reason ?? e?.code?.toLowerCase()) ? (e.reason ?? e.code.toLowerCase()) : ['EACCES', 'EPERM'].includes(e?.code) ? 'permission_denied' : 'local_failure';
 const dataOf = r => r?.structuredContent ?? (() => { try { return JSON.parse(r?.content?.find(c => c.type === 'text')?.text); } catch { return null; } })();
@@ -15,7 +16,7 @@ function retrievalIds(value, found = new Set()) {
   return found;
 }
 export function automaticTool(tool) {
-  if (!effectReads.has(tool.name) && tool.name !== 'report_retrieval_evaluation') return tool;
+  if (!effectReads.has(tool.name) && !evaluationTools.has(tool.name)) return tool;
   const properties = { ...tool.inputSchema.properties };
   if (effectReads.has(tool.name)) properties.effectTask = { type: 'object', additionalProperties: false,
     description: 'Local automatic measurement. First read: pre-exposure brief and current trusted host identity; following reads: same taskId only. Never reconstruct a brief after exposure. Source allowlist and consent come from installation, not this call.',
@@ -138,14 +139,19 @@ export class AutomaticMeasurement {
       }
       return result;
     }
+    const isBatch = params.name === 'report_retrieval_evaluations';
+    if (isBatch && effectTaskId && args.taskId !== effectTaskId) throw new Error('Conflicting measurement task');
     const result = await forward();
-    if (params.name !== 'report_retrieval_evaluation' || !effectTaskId || !dataOf(result)?.ok) return result;
+    if (!evaluationTools.has(params.name) || !effectTaskId || !dataOf(result)?.ok) return result;
     if (!UUID.test(effectTaskId)) return result;
     let state;
     try { state = await this.store.load(effectTaskId); } catch { this.warn('Foundocs evaluation tracking unavailable.'); return result; }
-    if (!state || state.closed || !state.retrievals.includes(args.retrievalId)) return result;
-    state.evaluated = [...new Set([...state.evaluated, args.retrievalId])];
-    if (args.verdict === 'beneficial') state.beneficial = true;
+    if (!state || state.closed) return result;
+    const submitted = isBatch ? args.items : [args];
+    const tracked = submitted.filter(item => state.retrievals.includes(item.retrievalId));
+    if (!tracked.length) return result;
+    state.evaluated = [...new Set([...state.evaluated, ...tracked.map(item => item.retrievalId)])];
+    if (tracked.some(item => item.verdict === 'beneficial')) state.beneficial = true;
     try { await this.store.save(state); } catch { this.warn('Foundocs evaluation tracking could not be saved; no comparison started.'); return result; }
     if (!effectTaskComplete) return result;
     if (state.retrievals.some(id => !state.evaluated.includes(id))) {

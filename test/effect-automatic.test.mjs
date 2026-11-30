@@ -12,7 +12,7 @@ function fixture(options = {}) {
     calls.push({ name, args: structuredClone(args) });
     if (name === 'get_effect_measurement_policy') return { enabled: options.enabled !== false };
     if (name === 'report_effect_diagnostic') { if (options.diagnosticFailure) throw new Error('offline'); return { recorded: true }; }
-    if (name === 'report_retrieval_evaluation') return options.evaluationFailure ? { structuredContent: { ok: false } } : envelope({});
+    if (['report_retrieval_evaluation', 'report_retrieval_evaluations'].includes(name)) return options.evaluationFailure ? { structuredContent: { ok: false } } : envelope({});
     assert.equal(raw, true); return envelope({ retrievals: [{ retrievalId: id }] });
   };
   const automatic = new AutomaticMeasurement({ projectId, remote,
@@ -125,4 +125,21 @@ test('uncertain report remains recoverable and visible without repeating inferen
   assert.equal(f.calls.at(-1).args.reason, 'report_pending');
   assert.equal(f.states.get(f.taskId).settled, false);
   await f.evaluate(); assert.equal(f.calls.filter(c => c.name === 'run').length, 1);
+});
+
+test('only a successful task-matched batch completes measured reads, once across retries', async () => {
+  for (const evaluationFailure of [true, false]) {
+    const f = fixture({ evaluationFailure });
+    await f.read();
+    f.nextId(); await f.read({ taskId: f.taskId });
+    const items = f.states.get(f.taskId).retrievals.map((retrievalId, i) => ({
+      retrievalId, requestId: randomUUID(), verdict: i ? 'beneficial' : 'not_beneficial', reason: 'Observed in task',
+    }));
+    const submit = taskId => f.automatic.call({ name: 'report_retrieval_evaluations',
+      arguments: { project_id: f.projectId, taskId, items, effectTaskId: f.taskId, effectTaskComplete: true } });
+    await assert.rejects(submit(randomUUID()), /Conflicting/);
+    await submit(f.taskId); await submit(f.taskId); await f.automatic.drain();
+    assert.equal(f.calls.filter(call => call.name === 'run').length, evaluationFailure ? 0 : 1);
+    assert.equal(f.states.get(f.taskId).evaluated.length, evaluationFailure ? 0 : 2);
+  }
 });
