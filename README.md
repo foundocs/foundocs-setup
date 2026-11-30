@@ -1,5 +1,14 @@
 # Foundocs setup
 
+## One installation for multiple projects
+
+In the Foundocs web agent guide, choose **글로벌로 적용** for Codex or Claude Code and copy the installation prompt. The default **이 프로젝트에만 적용** installs into a single checkout. Global installation registers the current workspace for the selected OS user and client. Reload the client to discover its MCP server and the `foundocs-workspace` skill.
+
+Open your first project folder and paste the separate connection prompt from the web guide. In a new folder, ask “Foundocs 프로젝트 생성하자” to create a project named after the folder, or “Foundocs의 쇼핑몰 프로젝트에 연결해 줘” to link an existing project. Both commands return the workspace and project for the agent to verify with `get_project_context`. Name collisions require selecting an ID. Switching a global binding requires confirmation of its previous project.
+
+Register another workspace with its own web prompt and name it in a request to use it. The first registered workspace remains the default until you explicitly change it. Each client keeps its own registrations and private credentials. The shared folder binding in `foundocs.json` contains only workspace and project IDs. Existing project-scoped installations retain their own MCP entry.
+
+
 Use the installation prompt from your project's Foundocs integration guide. It contains a ten-minute, one-use connection code, never an API key. The coding agent fixes an absolute project root and sends the prompt's JSON to the installer's **private stdin** using a process tool. Do not paste the JSON into shell command text, argv, logs, or a committed file.
 
 Version **0.3.5** extends portable project MCP settings to Claude Code. Both clients run the shared exact-version npm runtime while each installation key stays in private local storage. Existing owned Codex absolute-path and Claude HTTP helper configurations can migrate without exchanging a code or rotating a key. For local development verification, build this package and run from its directory:
