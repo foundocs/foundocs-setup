@@ -115,7 +115,7 @@ export function parseJson(text, path) {
   return value;
 }
 
-async function canonicalRoot(root) {
+export async function canonicalRoot(root) {
   if (!isAbsolute(root)) fail('preflight', '--root must be an absolute project directory.');
   let canonical;
   try { canonical = await realpath(root); if (!(await lstat(canonical)).isDirectory()) throw new Error(); }
@@ -124,14 +124,14 @@ async function canonicalRoot(root) {
   return canonical;
 }
 
-async function checkGitRoot(root) {
+export async function checkGitRoot(root) {
   let reported;
   try { reported = (await exec('git', ['-C', root, 'rev-parse', '--show-toplevel'], { timeout: 5000 })).stdout.trim(); }
   catch { return; } // Git is optional for a plain project directory.
   if (await realpath(reported) !== root) fail('preflight', 'The selected root differs from the Git root. Confirm the governing project root; use the manual guide for an intentionally nested project.', { root, gitRoot: reported });
 }
 
-async function safeParent(root, path) {
+export async function safeParent(root, path) {
   const rel = relative(root, path);
   if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) fail('preflight', 'Configuration is outside the project root.');
   let current = root;
@@ -156,7 +156,7 @@ export async function storageBase(options, root) {
   return existing[0] ?? current;
 }
 
-async function privateDirectory(path) {
+export async function privateDirectory(path) {
   // Reject symlink ancestors before creating or reading credentials.
   let current = path;
   while (dirname(current) !== current) {
@@ -175,7 +175,7 @@ async function privateDirectory(path) {
   if ((stat.mode & 0o077) || (typeof process.getuid === 'function' && stat.uid !== process.getuid())) fail('preflight', 'Private storage is not owned exclusively by the current user.');
 }
 
-async function atomicWrite(path, content, mode = 0o600) {
+export async function atomicWrite(path, content, mode = 0o600) {
   const temporary = `${path}.${randomUUID()}.tmp`;
   let handle;
   try {
@@ -480,13 +480,13 @@ export async function plan(root, input, credentialPath, helperPath, { oldFormat 
 }
 
 function recovery(input) {
-  return { attemptId: input.attemptId, recoveryUrl: `/app/projects/${input.projectId}/agents`, recovery: 'Open this project’s integration guide, inspect this attempt, revoke only its installation key if issued, then copy a newly issued code. Lost key plaintext cannot be recovered.' };
+  return { attemptId: input.attemptId, ...(input.projectId ? { recoveryUrl: `/app/projects/${input.projectId}/agents` } : {}), recovery: 'Open this project’s integration guide, inspect this attempt, revoke only its installation key if issued, then copy a newly issued code. Lost key plaintext cannot be recovered.' };
 }
 
-async function exchange(input, fetcher) {
+export async function exchange(input, fetcher) {
   let response;
   try {
-    response = await fetcher(input.exchangeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attemptId: input.attemptId, projectId: input.projectId, code: input.code }), redirect: 'error', signal: AbortSignal.timeout(20000) });
+    response = await fetcher(input.exchangeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attemptId: input.attemptId, projectId: input.projectId, ...(input.projectId === null ? { workspaceId: input.workspaceId } : {}), code: input.code }), redirect: 'error', signal: AbortSignal.timeout(20000) });
   } catch { fail('exchange', 'Code exchange did not return a usable response. The code may have been consumed; do not retry blindly.', recovery(input)); }
   if (!response.ok) fail('exchange', `Code exchange was rejected (HTTP ${response.status}). Request a new code if expired, cancelled or consumed.`, recovery(input));
   let result;
@@ -527,7 +527,7 @@ async function runtime() {
   if (major < 22 || (major === 22 && minor < 19)) fail('preflight', 'Node.js 22.19.0 or newer is required. No code was exchanged.');
 }
 
-async function withLock(directory, operation) {
+export async function withLock(directory, operation) {
   const path = join(directory, 'operation.lock');
   let handle;
   try { handle = await open(path, 'wx', 0o600); }

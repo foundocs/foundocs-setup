@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { bindProject, globalCommand, installGlobal } from '../src/global.mjs';
+
+async function fixture(t) {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-global-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const root = join(base, 'my-project');
+  await mkdir(root);
+  const storage = join(base, 'private');
+  const catalogs = new Map(), requests = new Map();
+  let exchanges = 0, loseResponse = false;
+  const options = { storage, prepareHost: async () => async () => {}, fetch: async (url, init) => {
+    const body = init.body && JSON.parse(init.body);
+    if (new URL(url).pathname === '/api/setup/exchange') {
+      exchanges++;
+      return Response.json({ workspaceId: body.workspaceId, projectId: null, value: 'private-' + body.workspaceId });
+    }
+    const workspaceId = new URL(url).pathname.split('/')[4];
+    const catalog = catalogs.get(workspaceId);
+    assert.equal(init.headers.Authorization, 'Bearer private-' + workspaceId);
+    if (!body) return Response.json(catalog);
+    if (!requests.has(body.requestId)) {
+      const project = { id: randomUUID(), name: body.name };
+      requests.set(body.requestId, project);
+      catalog.projects.push(project);
+    }
+    if (loseResponse) { loseResponse = false; throw Error('Response lost'); }
+    return Response.json({ workspace: { ...catalog.workspace, project: requests.get(body.requestId) } });
+  } };
+  async function register(name) {
+    const workspace = { id: randomUUID(), name };
+    catalogs.set(workspace.id, { workspace, projects: [] });
+    const input = { version: 2, client: 'codex', projectId: null, workspaceId: workspace.id, workspaceName: name, attemptId: randomUUID(),
+      code: 'sd_setup_' + 'a'.repeat(43), exchangeUrl: 'https://foundocs.test/api/setup/exchange', mcpUrl: 'https://foundocs.test/mcp' };
+    await installGlobal(input, options);
+    await installGlobal(input, options);
+    return workspace;
+  }
+  const project = (action, args = {}) => bindProject(action, { root, client: 'codex', storage, ...args }, options);
+  return { root, storage, project, catalogs, register, exchanges: () => exchanges, loseResponse: () => { loseResponse = true; } };
+}
+
+test('global registration, default workspace, explicit workspace, ambiguity, and confirmed rebinding', async t => {
+  const f = await fixture(t);
+  const first = await f.register('Personal'), second = await f.register('Team');
+  assert.equal(f.exchanges(), 2);
+  await assert.rejects(readFile(join(f.root, 'foundocs.json')), { code: 'ENOENT' });
+  const created = await f.project('create');
+  assert.equal(created.project.name, 'my-project');
+  assert.equal(created.workspace.id, first.id);
+  const candidates = [1, 2].map(() => ({ id: randomUUID(), name: 'Shop' }));
+  f.catalogs.get(second.id).projects.push(...candidates);
+  await assert.rejects(f.project('link', { workspace: 'Team', name: 'Shop' }), error => error.details.candidates.length === 2);
+  await assert.rejects(f.project('link', { workspace: 'Team', name: 'Missing' }), error => error.details.candidates.length === 0);
+  const target = { workspace: second.id, id: candidates[1].id };
+  await assert.rejects(f.project('link', target), error => error.stage === 'confirmation' && error.details.previous.projectId === created.project.id);
+  assert.equal((await f.project('link', { ...target, replace: created.project.id })).project.id, target.id);
+  assert.equal((await f.project('link', target)).status, 'already_linked');
+  assert.deepEqual(JSON.parse(await readFile(join(f.root, 'foundocs.json'))), { workspace_id: second.id, project_id: target.id });
+  const other = join(f.root, '..', 'another');
+  await mkdir(other);
+  assert.equal((await f.project('create', { root: other })).workspace.id, first.id);
+  const args = ['--client', 'codex', '--storage', f.storage];
+  const selected = await globalCommand('workspace', ['default', '--workspace', 'Team', ...args]);
+  assert.equal(selected.defaultId, second.id);
+  assert.equal((await globalCommand('workspace', ['list', ...args])).defaultId, second.id);
+  assert.equal((await f.project('link', { id: target.id })).project.id, target.id);
+});
+
+test('resumes the same creation after remote success and leaves unrelated configuration intact', async t => {
+  const f = await fixture(t);
+  const ws = await f.register('Workspace');
+  f.loseResponse();
+  await assert.rejects(f.project('create'), /Response lost/);
+  await assert.rejects(f.project('create', { name: 'Different' }), error => error.stage === 'recovery');
+  const result = await f.project('create');
+  assert.equal(f.catalogs.get(ws.id).projects.length, 1);
+  assert.equal((await f.project('create')).project.id, result.project.id);
+  await writeFile(join(f.root, 'foundocs.json'), 'invalid');
+  await assert.rejects(f.project('create'));
+  assert.equal(await readFile(join(f.root, 'foundocs.json'), 'utf8'), 'invalid');
+});

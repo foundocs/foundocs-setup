@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.3.29",
+  "version": "0.4.0",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Use document search and exploration for project questions. The installer no longer recommends or instruments the retired evidence lookup tool."
+    "summary": "Install a workspace once in Codex or Claude Code and create or link projects from new folders."
   },
   "type": "module",
   "bin": {
