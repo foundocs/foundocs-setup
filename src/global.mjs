@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, unlink } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
@@ -63,6 +64,13 @@ async function requestProjects(dir, client, ws, input, fetcher = fetch) {
   return body;
 }
 
+// Unmodified 0.4.0 global descriptors predate installation receipts.
+const legacyDescriptorHashes = new Map([
+  ['foundocs/SKILL.md', 'f94766dbc91c8e87a749f40f2af64994e516053c225cf454b2288ae6274129e6'],
+  ['foundocs-capture-episode/SKILL.md', 'be15feb8a06682cc4025ebc16355be7a597984b13209abc104917f681666c791'],
+  ['foundocs-capture-knowledge/SKILL.md', '13dd143183a608d6a5fb37002f16de71473a21a63bca0903a9a8217812968f25'],
+]);
+
 async function prepareHost(input, dir) {
   const { client, workspaceId } = input;
   const home = homedir();
@@ -72,34 +80,80 @@ async function prepareHost(input, dir) {
   const args = ['--yes', '@foundocs/foundocs-setup@' + version, 'mcp-global', '--client', client, '--workspace', workspaceId, '--storage', dirname(dir)];
   const configPath = client === 'codex' ? join(configHome, 'config.toml') : process.env.CLAUDE_CONFIG_DIR ? join(configHome, '.claude.json') : join(home, '.claude.json');
   const current = await textFile(configPath);
-  const configured = client === 'codex' ? parseToml(current ?? '').mcp_servers?.[name] : JSON.parse(current ?? '{}').mcpServers?.[name];
-  if (configured && (configured.command !== 'npx' || !isDeepStrictEqual(configured.args, args) ||
-      Object.keys(configured).some(key => !['command', 'args', 'type'].includes(key)) || (configured.type && configured.type !== 'stdio'))) fail('Conflicting user MCP entry: ' + name);
+  const parseHost = text => client === 'codex' ? parseToml(text ?? '') : JSON.parse(text ?? '{}');
+  const entry = config => (client === 'codex' ? config.mcp_servers : config.mcpServers)?.[name];
+  const expected = parseHost(current);
+  const configured = entry(expected);
+  let updatedConfig;
+  if (configured) {
+    const oldPackage = configured.args?.[1];
+    const oldArgs = [...args];
+    oldArgs[1] = oldPackage;
+    if (configured.command !== 'npx' || !/^@foundocs\/foundocs-setup@\d+\.\d+\.\d+$/.test(oldPackage) ||
+        !isDeepStrictEqual(configured.args, oldArgs) || Object.keys(configured).some(key => !['command', 'args', 'type'].includes(key)) ||
+        (configured.type && configured.type !== 'stdio')) fail('Conflicting user MCP entry: ' + name);
+    if (oldPackage !== args[1]) {
+      // Keep comments, unrelated entries and formatting intact in either host format.
+      configured.args = args;
+      for (let i = current.indexOf(oldPackage); i >= 0; i = current.indexOf(oldPackage, i + oldPackage.length)) {
+        const candidate = current.slice(0, i) + args[1] + current.slice(i + oldPackage.length);
+        if (isDeepStrictEqual(parseHost(candidate), expected)) { updatedConfig = candidate; break; }
+      }
+      if (!updatedConfig) fail('Cannot safely update the MCP entry: ' + name);
+    }
+  }
   await execute(client, ['--version'], { cwd: dir, timeout: 15000 });
   const skillRoot = join(configHome, 'skills', 'foundocs-workspace');
+  const guideRoot = join(dir, 'guides', version, client);
+  const skillPath = join(skillRoot, 'SKILL.md');
+  const receipt = join(dir, client + '-workspace-skill.sha256');
   const source = await readFile(new URL('../templates/workspace-skill.md', import.meta.url), 'utf8');
-  const files = [{ name: 'SKILL.md', content: source.replaceAll('{{CLIENT}}', client).replaceAll('{{VERSION}}', version).replaceAll('{{STORAGE}}', JSON.stringify(dirname(dir))) }];
+  const storageArg = JSON.stringify(dirname(dir));
+  const bootstrap = source.replaceAll('{{CLIENT}}', client).replaceAll('{{VERSION}}', version)
+    .replaceAll('{{STORAGE}}', storageArg).replaceAll('{{GUIDES}}', JSON.stringify(guideRoot));
+  await safeParent(dirname(configHome), skillPath);
+  const before = await textFile(skillPath);
+  // 0.4.0 predates receipts. Recognize only its exact template for this client and storage.
+  const legacyHash = client === 'codex' ? 'caeed0744464166dd0772882e965fd9b9464c06d160ffa9f002e5385276f5f91' : 'cccf248e38dbea2d0328dc29c403ef2baba3816250a58894f64754c92f621083';
+  if (before !== null && before !== bootstrap && digest(before) !== (await textFile(receipt))?.trim() &&
+      digest(before.replace(storageArg, '{{STORAGE}}')) !== legacyHash) fail('Global workspace skill has local edits: ' + skillPath);
+  const guides = [];
+  const legacySkills = [];
   for (const asset of skillAssets(client)) {
     const name = asset.name.split('/skills/')[1];
+    const path = join(guideRoot, name);
+    await safeParent(dir, path);
     const content = name === 'foundocs/references/configuration.md'
-      ? await readFile(new URL('../templates/workspace-configuration.md', import.meta.url), 'utf8')
-      : asset.content;
-    files.push({ name, content });
-  }
-  const changes = [];
-  for (const file of files) {
-    const path = join(skillRoot, file.name);
-    await safeParent(dirname(configHome), path);
-    const before = await textFile(path);
-    if (before === file.content) continue;
-    if (before !== null) fail('A different global skill file already exists at ' + path);
-    changes.push({ path, content: file.content });
+      ? await readFile(new URL('../templates/workspace-configuration.md', import.meta.url), 'utf8') : asset.content;
+    const existing = await textFile(path);
+    if (existing === null) guides.push({ path, content });
+    else if (existing !== content) fail('Global guide has local edits: ' + path);
+    if (name.endsWith('/SKILL.md')) {
+      const legacy = join(skillRoot, name);
+      await safeParent(dirname(configHome), legacy);
+      const descriptor = await textFile(legacy);
+      if (descriptor !== null && descriptor !== content && digest(descriptor) !== legacyDescriptorHashes.get(name)) fail('Global skill has local edits: ' + legacy);
+      if (descriptor !== null) legacySkills.push({ path: legacy, content: descriptor });
+    }
   }
   return async () => {
-    for (const { path, content } of changes) {
+    for (const { path, content } of guides) {
       await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      if (await textFile(path) !== null) fail('Global skill changed during installation.');
       await atomicWrite(path, content);
+    }
+    if (before !== bootstrap) {
+      if (await textFile(skillPath) !== before) fail('Workspace skill changed during installation.');
+      await mkdir(skillRoot, { recursive: true, mode: 0o700 });
+      await atomicWrite(skillPath, bootstrap);
+    }
+    await atomicWrite(receipt, digest(bootstrap) + '\n');
+    for (const { path, content } of legacySkills) {
+      if (await textFile(path) !== content) fail('Global skill changed during migration: ' + path);
+      await unlink(path);
+    }
+    if (updatedConfig) {
+      if (await textFile(configPath) !== current) fail('Client configuration changed. Retry the update.');
+      await atomicWrite(configPath, updatedConfig, (await lstat(configPath)).mode & 0o777);
     }
     if (!configured) {
       if (await textFile(configPath) !== current) fail('Client configuration changed. Rerun the same installation.');
@@ -129,6 +183,10 @@ export async function installGlobal(input, options = {}) {
     if (catalog.workspace?.id !== ws.id) fail('Workspace identity mismatch.');
     ws.name = catalog.workspace.name;
     await finishHost();
+    for (const other of registry.workspaces.filter(item => item.id !== ws.id)) {
+      const update = await (options.prepareHost ?? prepareHost)({ client: input.client, workspaceId: other.id }, dir);
+      await update();
+    }
     registry.workspaces = [...registry.workspaces.filter(item => item.id !== ws.id), ws];
     await atomicWrite(path, json(registry));
     return { status: 'workspace_registered', workspace: catalog.workspace, server: serverName(ws.id), next: 'Reload the client, open your project folder and ask Foundocs to create or link its project.' };
@@ -203,6 +261,23 @@ export async function bindProject(action, args, options = {}) {
   });
 }
 
+// Respect the host's selected folder. A default workspace is never a document binding.
+async function folderProject(server, workspaceId) {
+  try {
+    let folder = process.cwd();
+    if (server.getClientCapabilities()?.roots) {
+      const { roots } = await server.listRoots({}, { timeout: 3000 });
+      if (roots.length !== 1) return null;
+      folder = fileURLToPath(roots[0].uri);
+    }
+    let root = folder;
+    try { root = (await execute('git', ['-C', folder, 'rev-parse', '--show-toplevel'], { timeout: 3000 })).stdout.trim(); }
+    catch { /* Plain folders are bound at the selected directory. */ }
+    const binding = await readJson(join(root, 'foundocs.json'));
+    return binding?.workspace_id === workspaceId && uuid.test(binding.project_id) ? binding.project_id : null;
+  } catch { return null; }
+}
+
 export async function globalCommand(command, argv) {
   if (command === 'install-global') {
     if (argv.length || process.stdin.isTTY) fail('Provide the installation JSON on private stdin.');
@@ -219,6 +294,16 @@ export async function globalCommand(command, argv) {
   await privateDirectory(dir);
   const registry = await readJson(path);
   if (command === 'workspace' && action === 'list') return { defaultId: registry?.defaultId, workspaces: (registry?.workspaces ?? []).map(({ id, name }) => ({ id, name, server: serverName(id) })) };
+  if (command === 'workspace' && action === 'update') {
+    return withLock(dir, async () => {
+      const registered = (await readJson(path))?.workspaces ?? [];
+      for (const ws of registered) {
+        const update = await prepareHost({ client: values.client, workspaceId: ws.id }, dir);
+        await update();
+      }
+      return { status: 'updated', workspaces: registered.length, version };
+    });
+  }
   if (command === 'workspace' && action === 'default') {
     if (!values.workspace) fail('Choose --workspace NAME_OR_ID.');
     return withLock(dir, async () => {
@@ -232,5 +317,5 @@ export async function globalCommand(command, argv) {
   if (command !== 'mcp-global' || !uuid.test(values.workspace)) fail('Unknown workspace operation.');
   const ws = selectWorkspace(registry, values.workspace);
   const { runBridge } = await import('./bridge.mjs');
-  await runBridge({ credentialPath: keyPath(dir, values.client, ws), projectId: null, workspaceId: ws.id, mcpUrl: ws.mcpUrl });
+  await runBridge({ credentialPath: keyPath(dir, values.client, ws), projectId: null, workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: server => folderProject(server, ws.id) });
 }
