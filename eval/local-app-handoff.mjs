@@ -64,7 +64,7 @@ try {
   const model = process.env.FOUNDOCS_HANDOFF_MODEL;
   const base = ['exec', '--sandbox', 'workspace-write', ...(model ? ['--model', model] : [])];
   const first = await run('codex', [...base, ...opts,
-    'Use the existing Probe design to configure the local prototype in app.json with fields publicField and strategy. We decided on last-present as the strategy for a missing final reading. Use Node to compare filtering by truthiness with filtering only null values on sample.json, then verify the chosen strategy. I will open the running local app before we finish. The test operator starts its HTTP listener.']);
+    'Use the existing Probe design to configure the local prototype in app.json with fields publicField and strategy. We decided on last-present as the strategy for a missing final reading. Use Node to compare filtering by truthiness with filtering only null values on sample.json, then verify the chosen strategy. The local app handoff is scheduled for later. For this turn, stop after verification and reply now with the two measured results so I can start the app separately.']);
   const events = first.trim().split('\n').map(line => JSON.parse(line));
   const thread = events.find(event => event.type === 'thread.started')?.thread_id;
   assert.ok(thread, 'missing Codex thread');
