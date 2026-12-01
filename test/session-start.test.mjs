@@ -120,15 +120,13 @@ for (const client of ['codex', 'claude']) test(`${client}: generated hook execut
   const failed = await execute('/bin/sh', ['-c', hook], { cwd: f.root, env });
   assert.equal(failed.stdout, ''); assert.equal(failed.stderr, '');
   {
-    // A failed update must not erase host identity; forward hook stdin through the generated shell command.
+    // An unchanged installation emits no context, even if the host supplies session metadata.
     const host = { session_id: '9472826c-b235-4ae5-87db-f4e0ca856ad4', transcript_path: join(f.base, '9472826c-b235-4ae5-87db-f4e0ca856ad4.jsonl') };
     const captured = await new Promise((resolve, reject) => {
       const child = execFile('/bin/sh', ['-c', hook], { cwd: f.root, env }, (error, stdout, stderr) => error ? reject(error) : resolve({ stdout, stderr }));
       child.stdin.end(JSON.stringify(host));
     });
-    const context = JSON.parse(captured.stdout).hookSpecificOutput.additionalContext;
-    assert.ok(context.includes(host.session_id)); assert.ok(context.includes(host.transcript_path));
-    assert.ok(!context.includes('updated to')); assert.equal(captured.stderr, '');
+    assert.equal(captured.stdout, ''); assert.equal(captured.stderr, '');
   }
 
   // The update command also rejects a stale process after a newer installation.

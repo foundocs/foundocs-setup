@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Capture closed discussions in documents and episodes, and recover missing records from the last 30 days during Dreaming."
+    "summary": "Retire automatic effect measurement from the installer and MCP bridge."
   },
   "type": "module",
   "bin": {
@@ -26,7 +26,7 @@
     "build": "node build.mjs",
     "prepack": "node build.mjs",
     "test": "node build.mjs && node --test test/*.test.mjs",
-    "typecheck": "node --check eval/evaluate-trace.mjs && node --check eval/product-archive-check.mjs && node --check src/cli.mjs && node --check src/setup.mjs && node --check src/auth.mjs && node --check src/bridge.mjs && node --check src/legacy-compat.mjs && node --check src/skill-assets.mjs && node --check src/runtime.mjs && node --check skills/foundocs/scripts/check-update.mjs && node --check skills/foundocs/scripts/session-start.mjs && node --check src/effect.mjs && node --check src/effect-core.mjs && node --check src/effect-storage.mjs && node --check src/effect-runner.mjs && node --check src/effect-remote.mjs && node --check src/effect-watchdog.mjs && node --check eval/effect-api-check.mjs && node --check eval/effect-isolation-check.mjs && node --check src/effect-host.mjs && node --check src/effect-codex.mjs && node --check src/effect-codex-worker.mjs && node --check src/effect-codex-tools.mjs && node --check skills/foundocs/scripts/episode-checkpoint.mjs && node --check eval/episode-host-check.mjs && node --check eval/episode-host-run.mjs && node --check eval/episode-api-check.mjs && node --check src/effect-automatic.mjs && node --check src/effect-config.mjs && node --check src/dream-sessions.mjs && node --check src/dream-transcripts.mjs && node --check src/dream-models.mjs"
+    "typecheck": "node --check eval/evaluate-trace.mjs && node --check eval/product-archive-check.mjs && node --check src/cli.mjs && node --check src/setup.mjs && node --check src/auth.mjs && node --check src/bridge.mjs && node --check src/legacy-compat.mjs && node --check src/skill-assets.mjs && node --check src/runtime.mjs && node --check skills/foundocs/scripts/check-update.mjs && node --check skills/foundocs/scripts/session-start.mjs && node --check src/effect-core.mjs && node --check src/effect-storage.mjs && node --check src/effect-runner.mjs && node --check src/effect-watchdog.mjs && node --check src/effect-codex.mjs && node --check src/effect-codex-worker.mjs && node --check src/effect-codex-tools.mjs && node --check skills/foundocs/scripts/episode-checkpoint.mjs && node --check eval/episode-host-check.mjs && node --check eval/episode-host-run.mjs && node --check eval/episode-api-check.mjs && node --check src/dream-sessions.mjs && node --check src/dream-transcripts.mjs && node --check src/dream-models.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.3.1",

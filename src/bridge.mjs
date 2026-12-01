@@ -7,7 +7,6 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { readCredential } from './auth.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
-import { AutomaticMeasurement, automaticTool, automaticStore } from './effect-automatic.mjs';
 import { episodeCheckpoint } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
 
 const scopedReadNames = new Set(['get_project_context', 'search_docs', 'explore_docs', 'get_doc', 'get_docs']);
@@ -64,8 +63,7 @@ function requestError(error, name) {
     { code, retryable, ...(tool ? { tool } : {}), ...(httpStatus !== undefined ? { httpStatus } : {}), ...(remoteCode !== undefined ? { remoteCode } : {}) });
 }
 
-export async function runBridge({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, automaticFactory, automaticBase, folderProject }) {
-let automatic, automaticSupported = false, recovered = false;
+export async function runBridge({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, folderProject }) {
 let remote, local, checkpointRoute = 'remote', checkpointWasLocal = false;
 let argumentDefaults, inventoryRequest;
 const checkpointTool = {
@@ -79,15 +77,13 @@ const checkpointTool = {
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false },
 };
 async function close() {
-  await automatic?.drain();
   await remote?.close().catch(() => {});
   await local?.close().catch(() => {});
 }
 function refreshToolInventory() {
   if (!inventoryRequest) {
     argumentDefaults = undefined;
-    automaticSupported = false;
-    inventoryRequest = remote.listTools(undefined, { cacheMode: 'refresh' }).then(async ({ tools }) => {
+    inventoryRequest = remote.listTools(undefined, { cacheMode: 'refresh' }).then(({ tools }) => {
       if (tools.length > 2000) throw new Error('tool inventory exceeds bound');
       const defaults = new Map();
       for (const { name, inputSchema } of tools) {
@@ -101,11 +97,6 @@ function refreshToolInventory() {
         if (advertisesUnifiedTree(inputSchema)) options.tree = 'unified';
         if (name === 'get_project_context' && advertisesRetrievalContext(inputSchema)) options.includeRetrievalContext = true;
         defaults.set(name, options);
-      }
-      automaticSupported = !!automatic && ['get_effect_measurement_policy', 'prepare_effect_measurement', 'report_effect_diagnostic', 'report_retrieval_evaluation'].every(name => defaults.has(name));
-      if (automaticSupported && !recovered) {
-        try { await automatic.recover(); } catch { process.stderr.write('Foundocs measurement recovery unavailable; ordinary MCP continues.\n'); }
-        recovered = true;
       }
       argumentDefaults = defaults;
       return tools;
@@ -134,16 +125,6 @@ try {
   let connecting;
   const ensureConnected = () => remote || (connecting ??= connectRemote().finally(() => { connecting = undefined; }));
   if (!folderProject) await ensureConnected();
-  if (automaticFactory && automaticBase) automatic = new AutomaticMeasurement({ projectId,
-    factory: automaticFactory, store: automaticStore(automaticBase), warn: message => process.stderr.write(message + '\n'),
-    remote: async (name, args, raw = false) => {
-      const result = await remote.callTool({ name, arguments: { ...args, project_id: args.project_id ?? projectId } });
-      if (raw) return result;
-      const body = result.structuredContent ?? JSON.parse(result.content.find(c => c.type === 'text').text);
-      if (!body.ok || result.isError) { const error = new Error('Measurement request failed'); error.code = body.error?.code; throw error; }
-      return body.data;
-    },
-  });
   local = new Server({ name: 'foundocs', version: '0.2.0' }, { capabilities: { tools: {} }, instructions: remote?.getInstructions() });
   local.setRequestHandler('tools/list', async () => {
     try {
@@ -158,7 +139,7 @@ try {
       checkpointRoute = supported ? 'local' : checkpointWasLocal ? 'blocked' : 'remote';
       if (supported) checkpointWasLocal = true;
       const visible = supported ? [...tools, checkpointTool] : checkpointRoute === 'blocked' ? tools.filter(tool => tool.name !== checkpointTool.name) : tools;
-      return { tools: automaticSupported ? visible.map(automaticTool) : visible };
+      return { tools: visible };
     }
     catch (error) { throw requestError(error, 'tools_list'); }
   });
@@ -190,10 +171,6 @@ try {
       const defaults = { ...argumentDefaults?.get(name) };
       if (args?.view !== 'index') delete defaults.includeRetrievalContext;
       const params = Object.keys(defaults).length > 0 ? { ...request.params, arguments: { ...defaults, ...args } } : request.params;
-      if (automaticSupported) return await automatic.call(params);
-      if (args && ['effectTask', 'effectTaskId', 'effectTaskComplete'].some(key => Object.hasOwn(args, key))) {
-        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Automatic measurement metadata requires the current installer and server.');
-      }
       return await remote.callTool(params);
     }
     catch (error) { throw requestError(error, request.params.name); }
