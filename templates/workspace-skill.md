@@ -1,6 +1,9 @@
 ---
 name: foundocs-workspace
-description: Use when the user explicitly asks to create or link a Foundocs project or manage a Foundocs workspace. For ordinary work, use only when the current project context already identifies a Foundocs binding. An unlinked folder needs no Foundocs lookup, capture, or setup prompt.
+description: >-
+  Use only when asked to create a Foundocs project, link or switch a folder's project, list registered workspaces, or change the default workspace.
+  In an already connected project, go directly to its foundocs or capture skill. For a global binding, those guides are under {{GUIDES}}.
+  Ordinary work in an unlinked folder needs no Foundocs lookup, capture, or setup prompt.
 ---
 
 # Foundocs workspace
