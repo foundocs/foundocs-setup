@@ -32,7 +32,7 @@ function stripRaw(state) {
   if (value.reservation) { value.reservation = { ...value.reservation }; delete value.reservation.deliveredContext; }
   return value;
 }
-async function withStateLock(path, operation) {
+export async function withStateLock(path, operation) {
   const lock = `${path}.write-lock`; let handle;
   for (let attempt = 0; !handle && attempt < 500; attempt++) {
     try { handle = await open(lock, 'wx', 0o600); await handle.writeFile(String(process.pid)); }

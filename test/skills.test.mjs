@@ -101,6 +101,12 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(documents, /missing entries do not prove absence/);
     assert.match(documents, /older server lacks index mode/);
     assert.match(documents, /Explicit user destinations and formats take precedence/);
+    assert.match(block, /Capture project discussions/);
+    assert.match(documents, /At implementation start/);
+    assert.match(documents, /If project relevance or sharing intent is unclear/);
+    const episode = await readFile(join(f.root, prefix, 'skills/foundocs-capture-episode/references/capture.md'), 'utf8');
+    assert.match(episode, /Use `discussion` for the event and episode kind/);
+    assert.match(episode, /one summary block with one or two short sentences/);
     const configuration = await readFile(join(f.root, prefix, 'skills/foundocs/references/configuration.md'), 'utf8');
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);

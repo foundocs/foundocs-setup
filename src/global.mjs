@@ -197,7 +197,7 @@ export async function bindProject(action, args, options = {}) {
     }
     if (await textFile(configPath) !== previous) fail('The folder binding changed during this request. Review it before retrying.');
     const mode = previous === null ? 0o644 : (await lstat(configPath)).mode & 0o777;
-    await atomicWrite(configPath, json({ ...binding, workspace_id: ws.id, project_id: project.id }), mode);
+    await atomicWrite(configPath, json({ ...binding, workspace_id: ws.id, project_id: project.id, session_history_since: new Date().toISOString() }), mode);
     if (pending) await unlink(journal);
     return { status: 'linked', workspace: catalog.workspace, project: { id: project.id, name: project.name }, server: serverName(ws.id) };
   });
