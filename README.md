@@ -1,5 +1,11 @@
 # Foundocs setup
 
+## Discussion capture and Dreaming
+
+When a project discussion concludes, the connected agent records its topic, outcome or open question under `docs/` and saves a one- or two-sentence episode. Starting implementation also updates the relevant feature document. The agent asks when it is unclear whether a discussion belongs in the shared project and honors episode opt-out.
+
+When you ask the agent to dream, it checks accessible project conversations from the last 30 days for missing documentation. Codex conversations are analyzed by GPT-6 Luna and Claude conversations by Claude Haiku. Only user-facing messages attributable to the selected project are eligible. The agent compares evidence with existing documents, reports what it changed and surfaces unresolved conflicts. You can ask it to skip conversation history for a dream. If a provider is unavailable, its unprocessed messages can be retried within the same 30-day window.
+
 ## One installation for multiple projects
 
 In the Foundocs web agent guide, choose **글로벌로 적용** for Codex or Claude Code and copy the installation prompt. The default **이 프로젝트에만 적용** installs into a single checkout. Global installation registers the current workspace for the selected OS user and client. Reload the client to discover its MCP server and the `foundocs-workspace` skill.
@@ -223,7 +229,9 @@ host trust, approvals or sandbox settings. Confirm actual hook execution and
 remote `capture_episode` plus local `episode_checkpoint` tool discovery after
 reconnecting; installed files alone do not prove activation.
 
-The current host batches related small edits, investigations and tests into one
+In a bound project the host saves each concluded discussion to its topic document in `docs/`, including options and open questions. When implementation starts it records the chosen scope and reasons in the feature document. If project relevance or sharing intent is unclear, the host asks before writing. It also records the concluded discussion as a one- or two-sentence episode when episodes are enabled. Global installations use the same skills in a linked folder and support direct episode capture without hooks.
+
+For implementation, the current host batches related small edits, investigations and tests into one
 episode at a meaningful delivery boundary, such as PR submission or a completed
 service rollout. If the authorized work continues through merge and release, it
 captures once at the final intended boundary. Individual successes, knowledge saves

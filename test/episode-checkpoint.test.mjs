@@ -41,6 +41,26 @@ for (const client of ['codex', 'claude']) test(`${client}: minimal checkpoints, 
   assert.equal(await f.hook('Stop'), null);
   assert.equal(await f.hook('Stop', { session_id: 'another-session' }), null);
 });
+test('a routine discussion with an open question prepares one short episode per close', async t => {
+  const f = await fixture(t);
+  const capture = {
+    event: { taskKey: 'onboarding', boundaryKey: 'reminder-channel-discussion', kind: 'discussion',
+      observation: 'The team paused the channel choice until support reports back.',
+      evidence: [{ kind: 'observation', sourceRef: 'topic:reminder-channel', label: 'Discussion close', detail: 'Both options remain open.' }], links: [] },
+    judgment: { significance: 'routine', novelty: 'new', grounding: 'confirmed', outcome: 'succeeded',
+      reason: 'The discussion closed with an open question.', evidenceRefs: ['topic:reminder-channel'] },
+    episode: { title: 'Reminder channel options', summary: ['We compared two channels and deferred the choice until support reports back.'],
+      kind: 'discussion', status: 'completed', tags: [], remainingWork: null },
+    expectedEpisodeVersion: 0,
+  };
+  const input = { checkpoint: f.checkpoint, slot: 'reminder-discussion', capture };
+  const first = await f.call('prepare', input);
+  assert.equal(first.status, 'prepared');
+  assert.deepEqual(first.payload.episode, capture.episode);
+  assert.deepEqual(await f.call('prepare', input), first);
+  assert.equal((await f.state()).outbox.length, 1);
+});
+
 test('persist original payload before any call; uncertain retry is exact and acknowledged once', async t => {
   const f = await fixture(t), input = { checkpoint: f.checkpoint, slot: 'milestone', capture: draft() };
   const first = await f.call('prepare', input);

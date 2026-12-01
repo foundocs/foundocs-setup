@@ -64,6 +64,13 @@ async function requestProjects(dir, client, ws, input, fetcher = fetch) {
   return body;
 }
 
+// Unmodified 0.4.0 global descriptors predate installation receipts.
+const legacyDescriptorHashes = new Map([
+  ['foundocs/SKILL.md', 'f94766dbc91c8e87a749f40f2af64994e516053c225cf454b2288ae6274129e6'],
+  ['foundocs-capture-episode/SKILL.md', 'be15feb8a06682cc4025ebc16355be7a597984b13209abc104917f681666c791'],
+  ['foundocs-capture-knowledge/SKILL.md', '13dd143183a608d6a5fb37002f16de71473a21a63bca0903a9a8217812968f25'],
+]);
+
 async function prepareHost(input, dir) {
   const { client, workspaceId } = input;
   const home = homedir();
@@ -125,8 +132,8 @@ async function prepareHost(input, dir) {
       const legacy = join(skillRoot, name);
       await safeParent(dirname(configHome), legacy);
       const descriptor = await textFile(legacy);
-      if (descriptor !== null && descriptor !== content) fail('Global skill has local edits: ' + legacy);
-      if (descriptor !== null) legacySkills.push({ path: legacy, content });
+      if (descriptor !== null && descriptor !== content && digest(descriptor) !== legacyDescriptorHashes.get(name)) fail('Global skill has local edits: ' + legacy);
+      if (descriptor !== null) legacySkills.push({ path: legacy, content: descriptor });
     }
   }
   return async () => {
@@ -248,7 +255,7 @@ export async function bindProject(action, args, options = {}) {
     }
     if (await textFile(configPath) !== previous) fail('The folder binding changed during this request. Review it before retrying.');
     const mode = previous === null ? 0o644 : (await lstat(configPath)).mode & 0o777;
-    await atomicWrite(configPath, json({ ...binding, workspace_id: ws.id, project_id: project.id }), mode);
+    await atomicWrite(configPath, json({ ...binding, workspace_id: ws.id, project_id: project.id, session_history_since: new Date().toISOString() }), mode);
     if (pending) await unlink(journal);
     return { status: 'linked', workspace: catalog.workspace, project: { id: project.id, name: project.name }, server: serverName(ws.id) };
   });

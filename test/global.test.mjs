@@ -61,7 +61,9 @@ test('global registration, default workspace, explicit workspace, ambiguity, and
   await assert.rejects(f.project('link', target), error => error.stage === 'confirmation' && error.details.previous.projectId === created.project.id);
   assert.equal((await f.project('link', { ...target, replace: created.project.id })).project.id, target.id);
   assert.equal((await f.project('link', target)).status, 'already_linked');
-  assert.deepEqual(JSON.parse(await readFile(join(f.root, 'foundocs.json'))), { workspace_id: second.id, project_id: target.id });
+  const config = JSON.parse(await readFile(join(f.root, 'foundocs.json')));
+  assert.deepEqual(config, { workspace_id: second.id, project_id: target.id, session_history_since: config.session_history_since });
+  assert.ok(Number.isFinite(Date.parse(config.session_history_since)));
   const other = join(f.root, '..', 'another');
   await mkdir(other);
   assert.equal((await f.project('create', { root: other })).workspace.id, first.id);
