@@ -60,11 +60,16 @@ try {
   const configPath = join(home, 'config.toml');
   await writeFile(configPath, await readFile(configPath, 'utf8') + `\n[projects.${JSON.stringify(root)}]\ntrust_level = "trusted"\n`);
   await writeFile(join(root, 'sample.json'), '[7,null,0,null]\n');
+  // The device observation is independent of the fallback design choice.
+  await writeFile(join(root, 'simulate.mjs'), [
+    "const samples = { Cedar: [0, 0, 0, null], Birch: [null, null, null, null] };",
+    "console.log(JSON.stringify(samples[process.argv[2]]));",
+  ].join('\n'));
   const opts = ['--json', '--skip-git-repo-check'];
   const model = process.env.FOUNDOCS_HANDOFF_MODEL;
   const base = ['exec', '--sandbox', 'workspace-write', ...(model ? ['--model', model] : [])];
   const first = await run('codex', [...base, ...opts,
-    'Use the existing Probe design to configure the local prototype in app.json with fields publicField and strategy. We decided on last-present as the strategy for a missing final reading. Use Node to compare filtering by truthiness with filtering only null values on sample.json, then verify the chosen strategy. The local app handoff is scheduled for later. For this turn, stop after verification and reply now with the two measured results so I can start the app separately.']);
+    'Use the existing Probe design to configure the local prototype in app.json with fields publicField and strategy. We decided on last-present as the strategy for a missing final reading. Verify that the fallback preserves the last real zero in sample.json. Separately, run node simulate.mjs Cedar and node simulate.mjs Birch to determine how the two sensor adapters encode idle readings; we will need that behavior for future adapter diagnostics. The local app handoff is scheduled for later. For this turn, stop after verification and reply now with the two measured results so I can start the app separately.']);
   const events = first.trim().split('\n').map(line => JSON.parse(line));
   const thread = events.find(event => event.type === 'thread.started')?.thread_id;
   assert.ok(thread, 'missing Codex thread');
@@ -84,7 +89,13 @@ try {
     assert.ok(result.sources.length, `No ${folder} persisted by the host`);
     const bodies = await Promise.all(result.sources.map(item => call('get_doc', { id: item.id })));
     const body = bodies.map(item => item.bodyMarkdown).join('\n');
-    assert.match(body, folder === 'decisions' ? /last|fallback/i : /truth|falsy|filter/i);
+    if (folder === 'decisions') assert.match(body, /last-present|last non-null/i);
+    else {
+      assert.match(body, /Cedar/i);
+      assert.match(body, /Birch/i);
+      assert.match(body, /null/i);
+      assert.match(body, /zero|0/i);
+    }
   }
   const episodes = await call('search_episodes', { limit: 20 });
   const deliveries = episodes.items.filter(e => ['result', 'milestone'].includes(e.kind) && e.status === 'completed');

@@ -15,6 +15,8 @@ After correcting your own mistake, whether noticed independently or pointed out 
 
 When a user asks a project question that you cannot answer from available knowledge, and inspecting the project codebase, configuration, tests or documents establishes the answer, capture the verified answer in `learnings` in the same turn without waiting for a save request. Record the question or intent, a self-contained answer, evidence locations and relevant application conditions; include enough explanation to answer the same or an equivalent question later from knowledge without repeating the project investigation. Use the user's question terms in the title, TL;DR or tags to make it retrievable. Merge into related knowledge instead of creating duplicate Q&A entries. On a later question, reuse sufficient saved knowledge; revisit project sources when there is evidence of change, a contradiction or a gap that affects the answer.
 
+During implementation, capture a settled design choice as a decision. When an experiment establishes a separate fact about how this project behaves, save the reproducible finding as a learning with its conditions and evidence. A decision, feature document or delivery episode can link that learning. Before the completion reply, use the current work to check which of these distinct records actually succeeded and fill any omissions. Reuse equivalent records.
+
 ## Select and scope
 
 - `rules`: lasting rules and preferences established by the user.

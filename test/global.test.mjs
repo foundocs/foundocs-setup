@@ -133,3 +133,16 @@ for (const client of ['codex', 'claude']) {
     assert.equal(await readFile(config, 'utf8'), original);
   });
 }
+
+test('skill conflicts are discovered before creating or binding a project', async t => {
+  const f = await fixture(t);
+  const workspace = await f.register('Workspace');
+  const directory = join(f.root, '.agents/skills/foundocs');
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, 'SKILL.md'), 'User-authored instructions');
+  await assert.rejects(f.project('create'), /unowned or modified/);
+  assert.equal(f.catalogs.get(workspace.id).projects.length, 0);
+  assert.equal(await readFile(join(directory, 'SKILL.md'), 'utf8'), 'User-authored instructions');
+  await assert.rejects(readFile(join(f.root, 'foundocs.json')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(f.root, 'AGENTS.md')), { code: 'ENOENT' });
+});
