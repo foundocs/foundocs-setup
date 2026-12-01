@@ -3,7 +3,7 @@
   "version": "0.5.3",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Link recent conversation edits to their Dreaming run so they can be reviewed and restored."
+    "summary": "Show conversation-backed document creations and edits as applied results or proposals awaiting review."
   },
   "type": "module",
   "bin": {
