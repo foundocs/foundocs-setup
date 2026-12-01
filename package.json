@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Retire automatic effect measurement from the installer and MCP bridge."
+    "summary": "Track newly recovered documents in their Dreaming run and retire automatic effect measurement."
   },
   "type": "module",
   "bin": {
