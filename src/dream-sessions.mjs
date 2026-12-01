@@ -39,6 +39,16 @@ function findings(value, messages) {
 
 function emptyState() { return { seen: {}, pending: {}, receipts: {}, scanId: null, coverage: null }; }
 
+function serverStart(value, now) {
+  if (value === undefined) return undefined;
+  // get_dream serializes UTC instants; reject local dates and Date.parse's
+  // silent normalization of impossible dates before creating a checkpoint.
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) throw Error('invalid_initial_since');
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms) || ms > now || new Date(ms).toISOString() !== (value.includes('.') ? value : value.replace('Z', '.000Z'))) throw Error('invalid_initial_since');
+  return ms;
+}
+
 function prune(state, cutoff) {
   for (const key of ['seen', 'receipts']) for (const [id, time] of Object.entries(state[key])) if (time < cutoff) delete state[key][id];
   for (const [id, group] of Object.entries(state.pending)) {
@@ -64,7 +74,7 @@ function page(state, after = '') {
 }
 
 async function scan(options, state, persist) {
-  const { now, config, projectId, runModel, recheck, home, codexHome, claudeHome } = options;
+  const { now, since, config, projectId, runModel, recheck, home, codexHome, claudeHome } = options;
   const eligibility = { preBindingMessages: 0, unprocessedMessages: 0 };
   const failures = [], sessions = new Set(), unavailable = new Set(), bindings = new Map();
   const known = new Set([...Object.keys(state.seen), ...Object.values(state.pending).flatMap(g => g.messages.map(m => m.id))]);
@@ -114,7 +124,7 @@ async function scan(options, state, persist) {
   for await (const f of transcripts({ home, codexHome, claudeHome, failures })) {
     let messages = [], chars = 0;
     try {
-      for await (const msg of readMessages(f.path, f.source, f.session, config, now - WINDOW, now, bindings, eligibility)) {
+      for await (const msg of readMessages(f.path, f.source, f.session, config, since, now, bindings, eligibility)) {
         sessions.add(f.source + '/' + f.session);
         if (known.has(msg.id)) { reusedMessages++; continue; }
         if (messages.length && chars + msg.text.length + 300 > INPUT_CHARS) {
@@ -132,7 +142,7 @@ async function scan(options, state, persist) {
     }
   }
   state.scanId = randomUUID();
-  state.coverage = { since: new Date(now - WINDOW).toISOString(), through: new Date(now).toISOString(), sessions: sessions.size, ...eligibility, analyzedMessages, reusedMessages, failures, models: DREAM_MODEL };
+  state.coverage = { since: new Date(since).toISOString(), through: new Date(now).toISOString(), sessions: sessions.size, ...eligibility, analyzedMessages, reusedMessages, failures, models: DREAM_MODEL };
   await persist();
   return page(state);
 }
@@ -154,7 +164,10 @@ export async function dreamSessions(action, directory, input, options = {}) {
   return withStateLock(path, async () => {
     await check();
     const now = options.now ?? Date.now();
-    const state = await readJson(path).catch(error => { if (error.code === 'ENOENT') return emptyState(); throw error; });
+    const suppliedSince = serverStart(input.initialSince, now);
+    if (suppliedSince !== undefined && action !== 'scan') throw Error('invalid_initial_since');
+    const previous = await readJson(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    const state = previous ?? emptyState();
     prune(state, now - WINDOW);
     const bindings = new Map();
     for (const entry of Object.values(state.pending)) {
@@ -168,7 +181,18 @@ export async function dreamSessions(action, directory, input, options = {}) {
       try { await saveJson(path, state); }
       catch { throw Object.assign(Error('cannot_save_review'), { code: 'cannot_save_review' }); }
     };
-    if (action === 'scan') return scan({ config, home, projectId: input.projectId, recheck: check, now, runModel: options.analyze ?? analyze, codexHome: options.codexHome ?? process.env.CODEX_HOME, claudeHome: options.claudeHome ?? process.env.CLAUDE_CONFIG_DIR }, state, persist);
+    if (action === 'scan') {
+      if (state.initialSince === undefined) {
+        // Older journals may already contain unacknowledged or failed ranges.
+        // Preserve their effective lower bound instead of moving it to a newer server run.
+        const legacySince = previous ? Date.parse(state.coverage?.since) : NaN;
+        state.initialSince = previous ? (Number.isFinite(legacySince) ? legacySince : now - WINDOW) : (suppliedSince ?? now - WINDOW);
+        await persist(); // even a crash before the first model call must retain this baseline
+      }
+      if (!Number.isSafeInteger(state.initialSince) || state.initialSince > now) throw Error('invalid_initial_since');
+      const since = Math.max(state.initialSince, now - WINDOW);
+      return scan({ config, home, projectId: input.projectId, recheck: check, now, since, runModel: options.analyze ?? analyze, codexHome: options.codexHome ?? process.env.CODEX_HOME, claudeHome: options.claudeHome ?? process.env.CLAUDE_CONFIG_DIR }, state, persist);
+    }
     if (!state.scanId || input.scanId !== state.scanId) throw Error('stale_scan');
     if (action === 'page') return page(state, input.after);
     if (action !== 'ack' || !Array.isArray(input.groups) || !input.groups.length || input.groups.length > 100) throw Error('invalid_ack');

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { dreamSessions } from '../src/dream-sessions.mjs';
-import { WINDOW } from '../src/dream-transcripts.mjs';
+import { WINDOW, safeText } from '../src/dream-transcripts.mjs';
 
 const timestamp = ms => new Date(ms).toISOString();
 const jsonl = data => data.map(x => JSON.stringify(x) + '\n').join('');
@@ -203,4 +203,41 @@ rl.on('line', data => {
   const page = await command('page', {scanId:report.scanId});
   assert.equal(page.groups.length, 2);
   assert.equal((await command('ack',{scanId:report.scanId,groups:page.groups.map(g=>g.id)})).pendingGroups, 0);
+});
+
+test('first scan starts at last completed dream start and failed ranges remain eligible after later server runs', async t => {
+  const f = await fixture(t);
+  const start = f.now - 3_600_000;
+  await f.codex([codexMessage(start - 1, 'user', 'before prior dream'), codexMessage(start, 'user', 'during prior dream'), codexMessage(start + 45_000, 'user', 'after prior dream')]);
+  const broken = await f.run('scan', { initialSince: timestamp(start) }, { analyze: async () => { throw Error('offline'); } });
+  assert.equal(broken.coverage.since, timestamp(start));
+  assert.equal(broken.coverage.unprocessedMessages, 2);
+  const recovered = await f.run('scan', { initialSince: timestamp(f.now - 500) });
+  assert.deepEqual(f.called.flatMap(batch => batch.msgs.map(m => m.text)), ['during prior dream', 'after prior dream']);
+  const page = await f.run('page', { scanId: recovered.scanId });
+  assert.equal(page.coverage.since, timestamp(start));
+  assert.equal(page.groups.length, 1);
+});
+
+test('server start and absent history both respect the rolling limit; malformed and future values never establish a baseline', async t => {
+  for (const hasHistory of [true, false]) {
+    const f = await fixture(t);
+    const start = f.now - WINDOW;
+    await f.codex([codexMessage(start - 1, 'user', 'expired'), codexMessage(start, 'user', 'eligible')]);
+    for (const bad of [timestamp(f.now + 1), '2026-02-30T12:00:00Z', '2026-01-01', 'yesterday', null, 12]) {
+      await assert.rejects(f.run('scan', { initialSince: bad }), /invalid_initial_since/);
+    }
+    assert.equal(f.called.length, 0);
+    const r = await f.run('scan', hasHistory ? { initialSince: timestamp(start - WINDOW) } : {});
+    assert.equal(r.coverage.since, timestamp(start));
+    assert.deepEqual(f.called.flatMap(batch => batch.msgs.map(m => m.text)), ['eligible']);
+    const later = await f.run('scan', {}, { now: f.now + 1 });
+    assert.equal(later.coverage.since, timestamp(start + 1));
+    assert.deepEqual(later.groups, []);
+  }
+});
+
+test('redacts complete authorization credentials before model input or evidence storage', () => {
+  assert.equal(safeText('Authorization: Bearer fixture-token'), 'Authorization: [redacted]');
+  assert.equal(safeText('authorization=Basic Zml4dHVyZQ=='), 'authorization=[redacted]');
 });

@@ -23,7 +23,8 @@ async function* files(dir, failures, source, top = true) {
 
 export function safeText(text) {
   if (typeof text !== 'string' || /-----BEGIN [A-Z ]*PRIVATE KEY-----|<environment_context>|^# AGENTS\.md instructions|^<local-command|^<command-name>|^<system-reminder>|^<instructions>|^<INSTRUCTIONS>|^<environment_context>|^<user_instructions>|^<turn_aborted>|^<local-command-caveat>|^<subagent_notification>|^<permissions instructions>/i.test(text.trim())) return '';
-  return text.replace(/\b(?:sk-[\w-]{12,}|sd_(?:agent|setup|key)_[\w-]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[\w]{16,}|AKIA[A-Z0-9]{16})\b/g, '[redacted]')
+  return text.replace(/(\bauthorization\s*[:=]\s*)(?:bearer|basic)\s+[^\s,;]+/ig, '$1[redacted]')
+    .replace(/\b(?:sk-[\w-]{12,}|sd_(?:agent|setup|key)_[\w-]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[\w]{16,}|AKIA[A-Z0-9]{16})\b/g, '[redacted]')
     .replace(/\bBearer\s+[a-z0-9+/.=_-]+/ig, 'Bearer [redacted]')
     .replace(/(\b(?:authorization|api[_-]?key|password|access[_-]?token|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/ig, '$1[redacted]');
 }
