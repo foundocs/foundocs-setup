@@ -162,6 +162,12 @@ The bundled Foundocs skill uses live tool discovery for `set_content_status` (at
 
 Manual identified targets execute on explicit request. Dreaming never archives automatically: the 168-hour/four-negative-evaluation threshold selects review candidates, current bodies and beneficial uses must also be assessed, and only specific current human approval applies a proposal. Content-grounded low future reuse value is also a reason to propose archiving unnecessary knowledge, even if it is factually correct and has no retrieval history; rare but useful rules, decision context and recovery lessons remain protected. Documents gain archive proposals only. See the [Dreaming protocol](skills/foundocs/references/dreaming.md) and [evaluation cases](eval/README.md). Test new installs and skill updates in isolated fixtures; do not overwrite a developer's edited installed skills.
 
+### Upgrade an existing global installation
+
+Run `npx --yes @foundocs/foundocs-setup@latest workspace update --client codex` (or `--client claude`) and reopen the host. If you registered with a custom storage directory, pass the same `--storage` path. This refreshes the host configuration and skills using the existing workspace registrations and credentials.
+
+Ordinary chats in unlinked folders have no Foundocs tools or automatic knowledge or episode capture. You can still explicitly ask to create or link a Foundocs project there. In a linked folder the global bridge serves only that folder’s workspace and project. Reopen the chat after linking if the host cached the empty tool list.
+
 ## Source and releases
 
 This repository contains the installer, bundled agent skills, templates and tests for `@foundocs/foundocs-setup`. The Foundocs application and server are maintained separately. Use this repository for installer changes and releases.

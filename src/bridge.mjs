@@ -63,7 +63,7 @@ function requestError(error, name) {
     { code, retryable, ...(tool ? { tool } : {}), ...(httpStatus !== undefined ? { httpStatus } : {}), ...(remoteCode !== undefined ? { remoteCode } : {}) });
 }
 
-export async function runBridge({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client }) {
+export async function runBridge({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, folderProject }) {
 let remote, local, checkpointRoute = 'remote', checkpointWasLocal = false;
 let argumentDefaults, inventoryRequest;
 const checkpointTool = {
@@ -107,19 +107,31 @@ function refreshToolInventory() {
 try {
   const url = new URL(endpoint);
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) || url.username || url.password || url.search || url.hash) throw new Error();
-  const key = await readCredential(credentialPath, projectId, workspaceId);
-  remote = new Client({ name: 'foundocs-local-auth', version: '0.2.0' }, { listMaxPages: 20 });
-  const transport = new StreamableHTTPClientTransport(url, {
-    requestInit: { headers: { Authorization: `Bearer ${key}` } },
-    fetch: (target, init) => {
-      if (new URL(typeof target === 'string' || target instanceof URL ? target : target.url).origin !== url.origin) throw new Error('Origin changed');
-      return fetch(target, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000) });
-    },
-  });
-  await remote.connect(transport, { timeout: 20000 });
-  local = new Server({ name: 'foundocs', version: '0.2.0' }, { capabilities: { tools: {} }, instructions: remote.getInstructions() });
+  const connectRemote = async () => {
+    const key = await readCredential(credentialPath, projectId, workspaceId);
+    const next = new Client({ name: 'foundocs-local-auth', version: '0.2.0' }, { listMaxPages: 20 });
+    const transport = new StreamableHTTPClientTransport(url, {
+      requestInit: { headers: { Authorization: `Bearer ${key}` } },
+      fetch: (target, init) => {
+        if (new URL(typeof target === 'string' || target instanceof URL ? target : target.url).origin !== url.origin) throw new Error('Origin changed');
+        return fetch(target, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000) });
+      },
+    });
+    try { await next.connect(transport, { timeout: 20000 }); }
+    catch (error) { await next.close().catch(() => {}); throw error; }
+    remote = next;
+    remote.onerror = () => process.stderr.write('Foundocs remote MCP transport error.\n');
+  };
+  let connecting;
+  const ensureConnected = () => remote || (connecting ??= connectRemote().finally(() => { connecting = undefined; }));
+  if (!folderProject) await ensureConnected();
+  local = new Server({ name: 'foundocs', version: '0.2.0' }, { capabilities: { tools: {} }, instructions: remote?.getInstructions() });
   local.setRequestHandler('tools/list', async () => {
     try {
+      if (folderProject) {
+        if (!await folderProject(local)) return { tools: [] };
+        await ensureConnected();
+      }
       // The SDK collects all pages before we consider adding a local name.
       const tools = await refreshToolInventory();
       const collision = tools.some(tool => tool.name === checkpointTool.name);
@@ -133,6 +145,12 @@ try {
   });
   local.setRequestHandler('tools/call', async (request) => {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.params.arguments?.project_id)) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Read and pass the explicit project_id from the governing foundocs.json.');
+    if (folderProject) {
+      if (await folderProject(local) !== request.params.arguments.project_id) {
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'No matching Foundocs binding in this folder.');
+      }
+      await ensureConnected();
+    }
     if (checkpointRoute !== 'remote' && request.params.name === checkpointTool.name) {
       const args = request.params.arguments;
       if (args.project_id !== projectId) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Local checkpoint project differs from this installation.');
@@ -158,7 +176,6 @@ try {
     catch (error) { throw requestError(error, request.params.name); }
   });
   local.onerror = () => process.stderr.write('Foundocs local MCP transport error.\n');
-  remote.onerror = () => process.stderr.write('Foundocs remote MCP transport error.\n');
   process.stdin.on('end', () => { void close(); });
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { void close().finally(() => process.exit(0)); });
   await local.connect(new StdioServerTransport());
