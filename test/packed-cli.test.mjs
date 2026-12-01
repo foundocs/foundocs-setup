@@ -58,7 +58,7 @@ test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs
   const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-packed-cli-')));
   t.after(() => rm(base, { recursive: true, force: true }));
   const packed = JSON.parse((await exec('npm', ['pack', '--json', '--pack-destination', base], { cwd: packageRoot, env: { ...process.env, npm_config_cache: join(base, 'npm-cache') }, maxBuffer: 1024 * 1024 })).stdout)[0];
-  for (const name of ['src/cli.mjs', 'src/runtime.mjs', 'src/skill-assets.mjs', 'skills/foundocs-capture-knowledge/SKILL.md', 'skills/foundocs-capture-knowledge/references/writing-guide.md', 'skills/foundocs/scripts/check-update.mjs', 'skills/foundocs/scripts/session-start.mjs', 'skills/foundocs/references/updates.md', 'skills/foundocs/references/effect-measurement.md', 'src/effect.mjs', 'src/effect-runner.mjs', 'skills/foundocs/references/configuration.md', 'skills/foundocs/references/documents.md', 'templates/knowledge-policy.md', 'skills/foundocs-capture-episode/SKILL.md', 'skills/foundocs-capture-episode/references/capture.md', 'skills/foundocs/scripts/episode-checkpoint.mjs']) {
+  for (const name of ['src/cli.mjs', 'src/runtime.mjs', 'src/skill-assets.mjs', 'skills/foundocs-capture-knowledge/SKILL.md', 'skills/foundocs-capture-knowledge/references/writing-guide.md', 'skills/foundocs/scripts/check-update.mjs', 'skills/foundocs/scripts/session-start.mjs', 'skills/foundocs/references/updates.md', 'skills/foundocs/references/configuration.md', 'skills/foundocs/references/documents.md', 'templates/knowledge-policy.md', 'skills/foundocs-capture-episode/SKILL.md', 'skills/foundocs-capture-episode/references/capture.md', 'skills/foundocs/scripts/episode-checkpoint.mjs']) {
     assert.ok(packed.files.some(file => file.path === name), `tarball is missing ${name}`);
   }
   await exec('tar', ['-xzf', join(base, packed.filename), '-C', base]);
@@ -125,7 +125,7 @@ globalThis.fetch = async (url, options) => {
     const assetNames = ['SKILL.md', 'references/writing-guide.md'];
     for (const name of assetNames) assert.equal(await readFile(join(skillRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-knowledge', name), 'utf8'));
     const foundocsRoot = join(root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs');
-    const foundocsAssets = ['SKILL.md', 'references/configuration.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'references/effect-measurement.md', 'scripts/check-update.mjs', 'scripts/session-start.mjs', 'scripts/episode-checkpoint.mjs'];
+    const foundocsAssets = ['SKILL.md', 'references/configuration.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/session-start.mjs', 'scripts/episode-checkpoint.mjs'];
     for (const name of foundocsAssets) assert.equal(await readFile(join(foundocsRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs', name), 'utf8'));
     const episodeRoot = join(root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs-capture-episode');
     const episodeAssets = ['SKILL.md', 'references/capture.md'];
@@ -154,19 +154,13 @@ globalThis.fetch = async (url, options) => {
       };
       const nested = join(root, 'src', '하위 directory'); await mkdir(nested, { recursive: true });
       await connect(nested, env);
-      // Optional measurement cleanup cannot take down the ordinary authenticated bridge.
-      const damagedTask = join(directory, 'effects', 'fea00000-0000-4000-8000-000000000001');
-      await mkdir(damagedTask, { mode: 0o700 });
-      await writeFile(join(damagedTask, 'state.json'), '{broken', { mode: 0o600 });
-      assert.match(await connect(nested, env), /cleanup unavailable; ordinary MCP continues/);
-      await rm(damagedTask, { recursive: true });
-      await symlink(root, damagedTask, 'dir');
-      assert.match(await connect(nested, env), /cleanup unavailable; ordinary MCP continues/);
-      await rm(damagedTask);
-      await mkdir(damagedTask, { mode: 0o700 });
-      await writeFile(join(damagedTask, 'state.json'), JSON.stringify({ expiresAt: new Date(0).toISOString() }), { mode: 0o600 });
+      const oldEffects = join(directory, 'effects');
+      await mkdir(oldEffects, { mode: 0o700 });
+      await symlink(root, join(oldEffects, 'external'), 'dir');
+      await writeFile(join(oldEffects, 'snapshot'), 'old private snapshot');
       await connect(nested, env);
-      assert.equal(await readFile(join(damagedTask, 'state.json')).catch(error => error.code), 'ENOENT');
+      assert.equal(await readFile(join(oldEffects, 'snapshot')).catch(error => error.code), 'ENOENT');
+      assert.ok(await readFile(join(root, 'foundocs.json')));
       // A teammate clones only shared files and authenticates through their own store.
       const clone = join(base, `${client} 팀원 clone`), cloneStorage = join(base, `${client}-clone-private`);
       await cp(root, clone, { recursive: true });

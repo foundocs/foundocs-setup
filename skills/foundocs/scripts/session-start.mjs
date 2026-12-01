@@ -44,7 +44,7 @@ export async function autoUpdate(root, options = {}) {
   }
 }
 
-export async function sessionStart(args, hookInput = {}) {
+export async function sessionStart(args) {
   try {
     if (args.length !== 2 || args[0] !== '--root' || !isAbsolute(args[1])) return null;
     const root = await realpath(args[1]);
@@ -52,27 +52,17 @@ export async function sessionStart(args, hookInput = {}) {
     if (!['.agents', '.claude'].some(client => script === join(root, client, 'skills/foundocs/scripts/session-start.mjs'))) return null;
     const result = await autoUpdate(root);
     const isClaude = script.includes('/.claude/') || script.includes('\\.claude\\');
-    const host = !isClaude && typeof hookInput.session_id === 'string' && /^[0-9a-f-]{36}$/.test(hookInput.session_id)
-      ? { client: 'codex', sessionId: hookInput.session_id, ...(typeof hookInput.transcript_path === 'string' && isAbsolute(hookInput.transcript_path) ? { transcriptPath: hookInput.transcript_path } : {}) }
-      : isClaude && typeof hookInput.session_id === 'string' && /^[0-9a-f-]{36}$/.test(hookInput.session_id) && typeof hookInput.transcript_path === 'string' && isAbsolute(hookInput.transcript_path)
-      ? { client: 'claude_code', sessionId: hookInput.session_id, transcriptPath: hookInput.transcript_path } : null;
-    if (result.status !== 'updated' && !host) return null;
-    const context = [result.status === 'updated' ? `Foundocs skills and MCP runtime configuration updated to ${result.version}. Reconnect or restart MCP to load the new runtime; the running process has not been replaced. Read the installed SKILL.md for the docs/knowledge/ paths and server capabilities. Review changed hook definitions in the host.` : '', host ? `Foundocs effect measurement host session: ${JSON.stringify(host)}. Pass this host object as effectTask.host on the first automatic information read (or legacy measure prepare); the installer reads only current model metadata. Never supply a guessed model.` : ''].filter(Boolean).join('\n');
+    if (result.status !== 'updated') return null;
+    const context = `Foundocs skills and MCP runtime configuration updated to ${result.version}. Reconnect or restart MCP to load the new runtime; the running process has not been replaced. Read the installed SKILL.md for the docs/knowledge/ paths and server capabilities. Review changed hook definitions in the host.`;
     return { hookSpecificOutput: {
       hookEventName: 'SessionStart',
       additionalContext: context,
-      ...(isClaude && result.status === 'updated' ? { reloadSkills: true } : {}),
+      ...(isClaude ? { reloadSkills: true } : {}),
     } };
   } catch { return null; }
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  let hookInput = {};
-  if (!process.stdin.isTTY) {
-    const timer = setTimeout(() => process.stdin.destroy(), 500);
-    try { let raw = ''; for await (const chunk of process.stdin) { raw += chunk; if (raw.length > 1024 * 1024) { process.stdin.destroy(); throw new Error(); } } hookInput = JSON.parse(raw); } catch { /* No host metadata: update still works. */ }
-    finally { clearTimeout(timer); }
-  }
-  const output = await sessionStart(process.argv.slice(2), hookInput);
+  const output = await sessionStart(process.argv.slice(2));
   if (output) process.stdout.write(`${JSON.stringify(output)}\n`);
 }

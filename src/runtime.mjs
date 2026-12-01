@@ -1,11 +1,10 @@
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat, realpath, rm } from 'node:fs/promises';
 import { dirname, join, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { legacy } from './legacy-compat.mjs';
 import { readCredential, windowsPrivateAcl } from './auth.mjs';
 import { loadInstallation, textFile, parseJson, validateUrl, SetupError } from './setup.mjs';
-import { cleanExpired } from './effect-storage.mjs';
 import { runBridge } from './bridge.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -65,34 +64,13 @@ export async function resolveRuntime(projectId, options = {}) {
 
 export async function startRuntime(projectId, options = {}) {
   const manifest = await resolveRuntime(projectId, options);
-  try {
-    const { directory } = await loadInstallation(manifest.root, options);
-    await cleanExpired(join(directory, 'effects'));
-  } catch {
-    // Optional measurement cleanup must not disable ordinary authenticated MCP.
-    process.stderr.write('Foundocs measurement cleanup unavailable; ordinary MCP continues. Run measure diagnostics before another sample.\n');
-  }
   const { directory } = await loadInstallation(manifest.root, options);
-  await runBridge({ ...manifest, automaticBase: join(directory, 'effects'), automaticFactory: async ({ recovery = false } = {}) => {
-    const { EffectCoordinator } = await import('./effect.mjs');
-    const { readAutomaticConsent } = await import('./effect-config.mjs');
-    const { connectEffectRemote } = await import('./effect-remote.mjs');
-    // A fresh remote is scoped to this installation. Coordinator run owns its lifetime.
-    const config = await readAutomaticConsent(directory);
-    if (!config.enabled && !recovery) return { config };
-    const remote = await connectEffectRemote(manifest);
-    const scopedRemote = { call: async (name, args) => {
-      if (name === 'control_effect_measurement' && ['start_arm', 'heartbeat'].includes(args.action)) {
-        const current = await readAutomaticConsent(directory);
-        if (!current.enabled || JSON.stringify(current) !== JSON.stringify(config)) return { action: 'stop', policyRevision: args.policyRevision, reason: 'cancelled' };
-      }
-      return remote.call(name, args);
-    } };
-    const coordinator = new EffectCoordinator({ root: manifest.root, base: join(directory, 'effects'), remote: scopedRemote });
-    return { config, coordinator: {
-      async prepare(input) { try { return await coordinator.prepare(input); } finally { await remote.close(); } },
-      async flush(taskId) { try { return await coordinator.flush(taskId); } finally { await remote.close(); } },
-      async run(input) { try { return await coordinator.run(input); } finally { await remote.close(); } },
-    } };
-  } });
+  // Earlier runtimes kept temporary copies of source files in this private directory.
+  try {
+    await rm(join(directory, 'effects'), { recursive: true, force: true });
+    await rm(join(directory, 'measurement-consent.json'), { force: true });
+  } catch {
+    process.stderr.write('Foundocs could not remove retired measurement files from private installation storage.\n');
+  }
+  await runBridge(manifest);
 }

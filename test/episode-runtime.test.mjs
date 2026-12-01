@@ -114,7 +114,10 @@ for (const client of ['codex', 'claude']) test(`${client}: published 0.3.18 inst
   assert.match(before, /foundocs-setup@0\.3\.18/);
   const config = client === 'codex' ? parse(before) : JSON.parse(before);
   if (client === 'codex') assert.deepEqual(config.mcp_servers.foundocs.env_vars, ['FOUNDOCS_SETUP_HOME', 'FOUNDOCS_API_KEY', 'FOUNDOCS_PROJECT_ID', 'FOUNDOCS_WORKSPACE_ID', 'STEERDOCS_SETUP_HOME', 'STEERDOCS_API_KEY', 'STEERDOCS_PROJECT_ID', 'STEERDOCS_WORKSPACE_ID']);
+  const retiredGuide = join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/references/effect-measurement.md');
+  assert.ok(await readFile(retiredGuide, 'utf8'));
   await updateSkills(f.root, f.options);
+  await assert.rejects(readFile(retiredGuide), { code: 'ENOENT' });
   assert.equal(await readFile(f.configPath, 'utf8'), before, 'skill updates preserve the exact old transport');
   assert.equal((await doctor(f.root, f.options)).episodes.runtimeSupport, 'upgrade_required');
   const hooks = await readFile(f.hookPath, 'utf8');
