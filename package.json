@@ -1,6 +1,6 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.5.3",
+  "version": "0.5.5",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
     "summary": "Show conversation-backed document creations and edits as applied results or proposals awaiting review."
