@@ -8,7 +8,7 @@ import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
 import { readCredential } from './auth.mjs';
 import { skillAssets } from './skill-assets.mjs';
-import { SetupError, atomicWrite, canonicalRoot, checkGitRoot, exchange, parseJson, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
+import { SetupError, atomicWrite, canonicalRoot, checkGitRoot, exchange, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
 
 const version = JSON.parse(await readFile(new URL('../package.json', import.meta.url))).version;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -71,6 +71,12 @@ const legacyDescriptorHashes = new Map([
   ['foundocs-capture-knowledge/SKILL.md', '13dd143183a608d6a5fb37002f16de71473a21a63bca0903a9a8217812968f25'],
 ]);
 
+async function workspaceSkills(client) {
+  const configuration = await readFile(new URL('../templates/workspace-configuration.md', import.meta.url), 'utf8');
+  return skillAssets(client).map(asset => asset.name.endsWith('/foundocs/references/configuration.md')
+    ? { ...asset, content: configuration } : asset);
+}
+
 async function prepareHost(input, dir) {
   const { client, workspaceId } = input;
   const home = homedir();
@@ -119,12 +125,11 @@ async function prepareHost(input, dir) {
       digest(before.replace(storageArg, '{{STORAGE}}')) !== legacyHash) fail('Global workspace skill has local edits: ' + skillPath);
   const guides = [];
   const legacySkills = [];
-  for (const asset of skillAssets(client)) {
+  for (const asset of await workspaceSkills(client)) {
     const name = asset.name.split('/skills/')[1];
     const path = join(guideRoot, name);
     await safeParent(dir, path);
-    const content = name === 'foundocs/references/configuration.md'
-      ? await readFile(new URL('../templates/workspace-configuration.md', import.meta.url), 'utf8') : asset.content;
+    const content = asset.content;
     const existing = await textFile(path);
     if (existing === null) guides.push({ path, content });
     else if (existing !== content) fail('Global guide has local edits: ' + path);
@@ -232,9 +237,15 @@ export async function bindProject(action, args, options = {}) {
     if (pending && (action !== 'create' || pending.workspaceId !== ws.id || pending.client !== args.client || pending.name !== name || pending.previous !== previous)) {
       throw new SetupError('recovery', 'Resume the interrupted project creation with its original target.', { workspaceId: pending.workspaceId, name: pending.name, client: pending.client });
     }
+    const prepareSkills = async () => planBoundSkills(root, args.client,
+      join(dir, 'skills-' + args.client + '-' + digest(root)), await workspaceSkills(args.client));
     if (binding) {
       const current = catalog.projects.find(item => item.id === binding.project_id);
       if (current && (!binding.workspace_id || binding.workspace_id === ws.id) && (current.id === project?.id || (action === 'create' && current.name === name))) {
+        if (binding.workspace_id) {
+          const installSkills = await prepareSkills();
+          await installSkills();
+        }
         return { status: 'already_linked', workspace: catalog.workspace, project: current, server: serverName(ws.id) };
       }
       if (!binding.workspace_id) throw new SetupError('project_installation', 'This folder has a project-scoped installation. Confirm the switch before rolling back that installation and linking the new target.', {
@@ -242,6 +253,7 @@ export async function bindProject(action, args, options = {}) {
       });
       if (args.replace !== binding.project_id) throw new SetupError('confirmation', 'Confirm switching the folder, then retry with --replace OLD_PROJECT_ID.', { previous: { workspaceId: binding.workspace_id, projectId: binding.project_id }, target: { workspace: catalog.workspace, project: project ?? { name } } });
     } else if (args.replace) fail('The previous folder binding changed; recheck the target.');
+    const installSkills = await prepareSkills();
     if (action === 'create') {
       if (!pending) {
         pending = { workspaceId: ws.id, client: args.client, name, previous, requestId: randomUUID() };
@@ -256,6 +268,7 @@ export async function bindProject(action, args, options = {}) {
     if (await textFile(configPath) !== previous) fail('The folder binding changed during this request. Review it before retrying.');
     const mode = previous === null ? 0o644 : (await lstat(configPath)).mode & 0o777;
     await atomicWrite(configPath, json({ ...binding, workspace_id: ws.id, project_id: project.id, session_history_since: new Date().toISOString() }), mode);
+    await installSkills();
     if (pending) await unlink(journal);
     return { status: 'linked', workspace: catalog.workspace, project: { id: project.id, name: project.name }, server: serverName(ws.id) };
   });

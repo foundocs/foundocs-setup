@@ -547,7 +547,7 @@ async function writableParent(path) {
 
 // Asset ownership is private installation metadata, not a marker users must put
 // in their skill. Pending hashes allow an interrupted update to resume safely.
-async function skillPlan(root, client, directory, projectId) {
+async function skillPlan(root, client, directory, projectId, assets = skillAssets(client)) {
   const statePath = join(directory, 'skills.json');
   const stateText = await textFile(statePath);
   const state = stateText === null ? { version: 1, root, files: {} } : parseJson(stateText, statePath);
@@ -564,7 +564,7 @@ async function skillPlan(root, client, directory, projectId) {
     }
     delete complete.files[retiredName];
   }
-  for (const asset of skillAssets(client)) {
+  for (const asset of assets) {
     const path = join(root, asset.name);
     await safeParent(root, path);
     await writableParent(path);
@@ -577,6 +577,7 @@ async function skillPlan(root, client, directory, projectId) {
     complete.files[asset.name] = { installedHash: afterHash };
     entries.push({ path, before, after: asset.content, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 });
   }
+  if (projectId === null) return { entries, statePath, stateText, pending, complete };
   const hookFile = client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json';
   const path = join(root, hookFile);
   await safeParent(root, path);
@@ -645,6 +646,22 @@ async function applyProjectChanges(root, directory, entries) {
     if (entry.after === null) await rm(entry.path); else await atomicWrite(entry.path, entry.after, entry.mode);
   }
   return changes;
+}
+
+// A workspace binding uses the global MCP server. Only the selected project's
+// instructions and skill files belong here; its host has no project hooks.
+export async function planBoundSkills(root, client, directory, assets) {
+  await privateDirectory(directory);
+  const skills = await skillPlan(root, client, directory, null, assets);
+  const path = join(root, client === 'codex' ? 'AGENTS.md' : 'CLAUDE.md');
+  const before = await textFile(path);
+  const after = markedBlock(before ?? '', instructions(client));
+  const entries = [...skills.entries, { path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
+  return async () => {
+    await stageSkills(skills);
+    await applyProjectChanges(root, directory, entries);
+    await finishSkills(skills);
+  };
 }
 
 function skillsInstalled() {

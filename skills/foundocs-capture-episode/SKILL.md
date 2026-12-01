@@ -1,6 +1,6 @@
 ---
 name: foundocs-capture-episode
-description: Record every closed project discussion as a one- or two-sentence episode. Record a coherent work package as one concise story at a meaningful delivery boundary, such as submitting its PR or completing a release. Batch small edits, investigations and tests; do not capture each step or turn. Also supports substantial standalone decisions or blockers and explicit user requests. Works without a hook checkpoint.
+description: Record every closed project discussion as a one- or two-sentence episode. Record a coherent work package as one concise story at a meaningful delivery boundary, such as handing a running local app to the user without a PR, submitting a PR or completing a release. Batch small edits, investigations and tests; do not capture each step or turn. Also supports substantial standalone decisions or blockers and explicit user requests. Works without a hook checkpoint.
 ---
 
 # Selective episode capture
@@ -15,7 +15,7 @@ In one or two short sentences in the user's language, say what the participants 
 
 ## Recognize work delivery outcomes
 
-Batch small units of work toward the same goal into one episode when its PR is submitted or its service/release changes are delivered. If the authorized work continues through PR creation, merge and deployment, wait for the final intended boundary and write one grouped account rather than one episode per stage. If work ends at PR submission, record the package there with outstanding review and deployment stated accurately. For work without a PR or release, use completion of a substantive deliverable or a meaningful handoff, not each edit or chat turn. Explicit user requests to record an episode still apply.
+Batch small units of work toward the same goal into one episode when its PR is submitted or its service/release changes are delivered. If the authorized work continues through PR creation, merge and deployment, wait for the final intended boundary and write one grouped account rather than one episode per stage. If work ends at PR submission, record the package there with outstanding review and deployment stated accurately. For work without a PR or release, use completion of a substantive deliverable or a meaningful handoff, not each edit or chat turn. When the requested deliverable is a running local app, handing it to the user for use completes that scope. Include the observed local verification in one delivery episode before the completion reply. A preview during ongoing work stays with that work. Explicit user requests to record an episode still apply.
 
 Individual edits, research answers within an ongoing task, passing tests, commits, status checks, rule saves and turn endings are not automatic capture boundaries. Do not promote them to separate milestones, discoveries or decisions just to record them. A later release after an earlier handoff can add a genuinely new outcome; reuse the goal identity and read the existing episode before updating or linking the next phase, without repeating its small steps.
 
