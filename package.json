@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Install a workspace once in Codex or Claude Code and create or link projects from new folders."
+    "summary": "Keep global Foundocs tools and capture inactive in unlinked folders."
   },
   "type": "module",
   "bin": {
