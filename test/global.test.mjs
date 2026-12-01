@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { bindProject, globalCommand, installGlobal } from '../src/global.mjs';
 
-async function fixture(t) {
+async function fixture(t, client = 'codex') {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-global-')));
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = join(base, 'my-project');
@@ -35,13 +35,13 @@ async function fixture(t) {
   async function register(name) {
     const workspace = { id: randomUUID(), name };
     catalogs.set(workspace.id, { workspace, projects: [] });
-    const input = { version: 2, client: 'codex', projectId: null, workspaceId: workspace.id, workspaceName: name, attemptId: randomUUID(),
+    const input = { version: 2, client, projectId: null, workspaceId: workspace.id, workspaceName: name, attemptId: randomUUID(),
       code: 'sd_setup_' + 'a'.repeat(43), exchangeUrl: 'https://foundocs.test/api/setup/exchange', mcpUrl: 'https://foundocs.test/mcp' };
     await installGlobal(input, options);
     await installGlobal(input, options);
     return workspace;
   }
-  const project = (action, args = {}) => bindProject(action, { root, client: 'codex', storage, ...args }, options);
+  const project = (action, args = {}) => bindProject(action, { root, client, storage, ...args }, options);
   return { root, storage, project, catalogs, register, exchanges: () => exchanges, loseResponse: () => { loseResponse = true; } };
 }
 
@@ -52,6 +52,7 @@ test('global registration, default workspace, explicit workspace, ambiguity, and
   await assert.rejects(readFile(join(f.root, 'foundocs.json')), { code: 'ENOENT' });
   const created = await f.project('create');
   assert.equal(created.project.name, 'my-project');
+  assert.match(await readFile(join(f.root, '.agents/skills/foundocs-capture-knowledge/SKILL.md'), 'utf8'), /verified reusable learnings/);
   assert.equal(created.workspace.id, first.id);
   const candidates = [1, 2].map(() => ({ id: randomUUID(), name: 'Shop' }));
   f.catalogs.get(second.id).projects.push(...candidates);
@@ -87,3 +88,48 @@ test('resumes the same creation after remote success and leaves unrelated config
   await assert.rejects(f.project('create'));
   assert.equal(await readFile(join(f.root, 'foundocs.json'), 'utf8'), 'invalid');
 });
+
+for (const client of ['codex', 'claude']) {
+  test(`${client}: linked project exposes capture skills for a local app handoff without a PR`, async t => {
+    const f = await fixture(t, client);
+    const ws = await f.register('Workspace');
+    const prefix = client === 'codex' ? '.agents' : '.claude';
+    const instructions = join(f.root, client === 'codex' ? 'AGENTS.md' : 'CLAUDE.md');
+    const skills = join(f.root, prefix, 'skills');
+    await assert.rejects(readFile(join(skills, 'foundocs/SKILL.md')), { code: 'ENOENT' });
+    await writeFile(instructions, '# App instructions\n');
+
+    // An old global binding already works for reads but has no discoverable project skills.
+    const project = { id: randomUUID(), name: 'Local App' };
+    f.catalogs.get(ws.id).projects.push(project);
+    const original = JSON.stringify({ workspace_id: ws.id, project_id: project.id, episodes: { enabled: false } });
+    const config = join(f.root, 'foundocs.json');
+    await writeFile(config, original);
+    const link = () => f.project('link', { id: project.id });
+    assert.equal((await link()).status, 'already_linked');
+    assert.equal(await readFile(config, 'utf8'), original);
+    const guidance = await readFile(instructions, 'utf8');
+    assert.ok(guidance.startsWith('# App instructions\n'));
+    assert.match(guidance, /At implementation start/);
+    assert.match(guidance, /Before the completion reply.*missing decisions, learnings and the delivery episode/);
+    for (const name of ['foundocs', 'foundocs-capture-knowledge', 'foundocs-capture-episode']) {
+      const relative = `${prefix}/skills/${name}/SKILL.md`;
+      assert.ok(guidance.includes(`(${relative})`));
+      const skill = await readFile(join(f.root, relative), 'utf8');
+      assert.ok(skill.startsWith(`---\nname: ${name}\n`));
+      if (name === 'foundocs-capture-episode') assert.match(skill, /handing a running local app to the user without a PR/);
+    }
+    const selection = await readFile(join(skills, 'foundocs/references/configuration.md'), 'utf8');
+    assert.match(selection, /workspace_id/);
+    assert.match(selection, /project_id/);
+    await link();
+    assert.equal(await readFile(instructions, 'utf8'), guidance);
+    await assert.rejects(readFile(join(f.root, client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json')), { code: 'ENOENT' });
+
+    const descriptor = join(skills, 'foundocs-capture-episode/SKILL.md');
+    await writeFile(descriptor, 'User-edited skill');
+    await assert.rejects(link(), /unowned or modified/);
+    assert.equal(await readFile(descriptor, 'utf8'), 'User-edited skill');
+    assert.equal(await readFile(config, 'utf8'), original);
+  });
+}
