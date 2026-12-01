@@ -1,13 +1,19 @@
 ---
 name: foundocs-capture-episode
-description: Record a coherent work package as one concise story at a meaningful delivery boundary, such as submitting its PR or completing a release. Batch small edits, investigations and tests; do not capture each step or turn. Also supports substantial standalone decisions or blockers and explicit user requests. Works without a hook checkpoint.
+description: Record every closed project discussion as a one- or two-sentence episode. Record a coherent work package as one concise story at a meaningful delivery boundary, such as submitting its PR or completing a release. Batch small edits, investigations and tests; do not capture each step or turn. Also supports substantial standalone decisions or blockers and explicit user requests. Works without a hook checkpoint.
 ---
 
 # Selective episode capture
 
 Capture at the meaningful delivery boundary of a coherent work package, not whenever a small task succeeds. Keep related edits, investigations and tests in the current task context until that boundary; do not create remote candidates or local journals for each step. At the boundary, capture the grouped result in the same turn without a separate reminder. Read [the capture contract](references/capture.md) then. Hooks are reminders and retry aids, not capture boundaries. Do not reload the conversation or start another model just for collection.
 
-## Recognize outcomes, not activity
+## When a project discussion closes
+
+Capture one brief episode when a project topic reaches agreement, pauses with an open question, shifts to another topic, or moves into implementation. This boundary applies even to routine discussions and discussions that reach no decision. Use the same task and discussion boundary across hooks, retries and follow-up messages about the same close. Capture the closure as soon as it happens even if implementation will continue. When implementation is later delivered, use its own delivery boundary.
+
+In one or two short sentences in the user's language, say what the participants considered and what they settled or left open. Link the ordinary topic document when available. A confirmed close can have an unresolved subject. An ordinary chat turn, progress update, or clarifying exchange within a continuing topic is not a close. Honor episode opt-out, explicit privacy requests and the project sharing boundary. Follow the [discussion episode contract](references/capture.md#closed-discussions), including hookless capture.
+
+## Recognize work delivery outcomes
 
 Batch small units of work toward the same goal into one episode when its PR is submitted or its service/release changes are delivered. If the authorized work continues through PR creation, merge and deployment, wait for the final intended boundary and write one grouped account rather than one episode per stage. If work ends at PR submission, record the package there with outstanding review and deployment stated accurately. For work without a PR or release, use completion of a substantive deliverable or a meaningful handoff, not each edit or chat turn. Explicit user requests to record an episode still apply.
 
