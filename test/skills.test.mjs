@@ -102,6 +102,8 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(documents, /older server lacks index mode/);
     assert.match(documents, /Explicit user destinations and formats take precedence/);
     assert.match(block, /Capture project discussions/);
+    assert.match(block, /Before committing code/);
+    assert.match(documents, /If no documentation change is needed, proceed with the commit/);
     assert.match(documents, /At implementation start/);
     assert.match(documents, /If project relevance or sharing intent is unclear/);
     const episode = await readFile(join(f.root, prefix, 'skills/foundocs-capture-episode/references/capture.md'), 'utf8');
@@ -115,6 +117,8 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(discoverySkill, /Never conclude that a document does not exist/);
     assert.match(discoverySkill, /unsupported-view validation error/);
 
+    assert.match(discoverySkill, /Before committing code in a bound project/);
+    assert.match(discoverySkill, /If the need is unclear, tell the user what you would document and why/);
     assert.ok(agents.includes(`](${assetDirectory(client)}/SKILL.md)`));
     assert.equal(await readFile(foreign, 'utf8'), 'Keep my unrelated skill.');
     if (client === 'claude') assert.ok((await readFile(join(f.root, 'CLAUDE.md'), 'utf8')).startsWith('# Unrelated Claude instructions\n'));

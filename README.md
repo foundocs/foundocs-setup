@@ -217,7 +217,7 @@ host trust, approvals or sandbox settings. Confirm actual hook execution and
 remote `capture_episode` plus local `episode_checkpoint` tool discovery after
 reconnecting; installed files alone do not prove activation.
 
-In a bound project the host saves each concluded discussion to its topic document in `docs/`, including options and open questions. When implementation starts it records the chosen scope and reasons in the feature document. If project relevance or sharing intent is unclear, the host asks before writing. It also records the concluded discussion as a one- or two-sentence episode when episodes are enabled. Global installations use the same skills in a linked folder and support direct episode capture without hooks.
+In a bound project the host saves each concluded discussion to its topic document in `docs/`, including options and open questions. When implementation starts it records the chosen scope and reasons in the feature document. Before committing code, the host reviews the changes, updates or creates related project documentation when needed, and asks the user if the need is unclear. If project relevance or sharing intent is unclear, the host asks before writing. It also records the concluded discussion as a one- or two-sentence episode when episodes are enabled. Global installations use the same skills in a linked folder and support direct episode capture without hooks.
 
 For implementation, the current host batches related small edits, investigations and tests into one
 episode at a meaningful delivery boundary, such as PR submission or a completed

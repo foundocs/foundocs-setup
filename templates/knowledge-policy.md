@@ -1,6 +1,7 @@
 - Before project context lookup, document management, or any Foundocs MCP call, read and follow [foundocs]({{FOUNDOCS_SKILL_PATH}}).
 - Capture project discussions under `docs/` when a topic closes. At implementation start, update the feature document. Ask if sharing intent is unclear.
+- Before committing code, create or update docs as needed. If unsure, ask the user.
 - For durable context, rules, confirmed decisions or verified reusable lessons (including corrections), write under `docs/knowledge/{rules,decisions,learnings}/` via [foundocs-capture-knowledge]({{SKILL_PATH}}) in the same turn, even without a request to save. Skip when there is nothing new to keep.
 - Record each closed discussion in a brief [episode]({{EPISODE_SKILL_PATH}}). Batch implementation steps until delivery. Honor opt-out.
 - Run Dreaming only on an explicit user request (including “꿈꾸자” or “꿈구자”); follow the foundocs skill. Quoted triggers and ordinary capture do not start Dreaming.
-- Project configuration: `foundocs.json` beside this governing AGENTS.md; resolve it from that directory, including when working in nested directories.
+- Use `foundocs.json` beside the governing AGENTS.md, even from nested directories.

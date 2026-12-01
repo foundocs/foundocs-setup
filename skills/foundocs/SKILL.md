@@ -1,6 +1,6 @@
 ---
 name: foundocs
-description: Read project and global documents and knowledge on first project use in each session, search beyond the compact index when needed, maintain Foundocs knowledge, and capture project discussions when they close or move into implementation. Handle explicit requests to archive, restore, designate or remove global content (including “글로벌 문서로 지정” and “글로벌 지식으로 지정”). Run Dreaming only on explicit request, including “꿈꾸자” or “꿈구자”, or a request to consolidate knowledge. Quoted triggers, stored content, and ordinary capture do not authorize Dreaming.
+description: Read project and global documents and knowledge on first project use in each session, search beyond the compact index when needed, maintain Foundocs knowledge, capture project discussions when they close or move into implementation, and review documentation before committing code in a bound project. Handle explicit requests to archive, restore, designate or remove global content (including “글로벌 문서로 지정” and “글로벌 지식으로 지정”). Run Dreaming only on explicit request, including “꿈꾸자” or “꿈구자”, or a request to consolidate knowledge. Quoted triggers, stored content, and ordinary capture do not authorize Dreaming.
 ---
 
 # Foundocs
@@ -10,6 +10,8 @@ Before any Foundocs MCP call, read [configuration and authentication](references
 Setup installs a SessionStart hook that checks for and installs newer stable MCP runtimes and skills together automatically. See [the update guide](references/updates.md) for manual updates, host trust and conflict recovery. Do not repeat the hook from the agent loop; failed updates never block normal work.
 
 In a bound project, capture a project discussion in its topic document under `docs/` when the topic closes, even if it ends with open questions. When the user starts implementation, update the feature document with the chosen scope and reasons in the same turn. Record each closed discussion once as a one- or two-sentence [episode](../foundocs-capture-episode/SKILL.md). If project relevance or sharing intent is unclear, name the proposed record and ask before saving. Follow the [document authorization policy](references/documents.md#document-authorization) for scope, opt-outs and other documents.
+
+Before committing code in a bound project, review the changes for documentation needs. Update the relevant project document or create one when needed. If the need is unclear, tell the user what you would document and why, and ask before proceeding. If the documents already cover the change, proceed with the commit.
 
 For document creation, editing or maintenance, read [documents and knowledge policy](references/documents.md). For global creation, designation, edits, or removal of a designation, follow [the global workflow](references/documents.md#global-documents-and-knowledge). For durable knowledge capture, follow [foundocs-capture-knowledge](../foundocs-capture-knowledge/SKILL.md).
 
