@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Upload project images by file path and insert the returned Markdown."
+    "summary": "Show conversation-backed document creations and edits as applied results or proposals awaiting review."
   },
   "type": "module",
   "bin": {
