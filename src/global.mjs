@@ -274,7 +274,7 @@ async function folderProject(server, workspaceId) {
     try { root = (await execute('git', ['-C', folder, 'rev-parse', '--show-toplevel'], { timeout: 3000 })).stdout.trim(); }
     catch { /* Plain folders are bound at the selected directory. */ }
     const binding = await readJson(join(root, 'foundocs.json'));
-    return binding?.workspace_id === workspaceId && uuid.test(binding.project_id) ? binding.project_id : null;
+    return binding?.workspace_id === workspaceId && uuid.test(binding.project_id) ? { projectId: binding.project_id, root } : null;
   } catch { return null; }
 }
 
