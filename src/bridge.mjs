@@ -4,6 +4,7 @@
 import { Client, StreamableHTTPClientTransport, SdkError, SdkErrorCode, SdkHttpError, UnauthorizedError } from '@modelcontextprotocol/client';
 import { Server, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { localImageTool, uploadLocalImage } from './upload-image.mjs';
 import { readCredential } from './auth.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -139,14 +140,17 @@ try {
       checkpointRoute = supported ? 'local' : checkpointWasLocal ? 'blocked' : 'remote';
       if (supported) checkpointWasLocal = true;
       const visible = supported ? [...tools, checkpointTool] : checkpointRoute === 'blocked' ? tools.filter(tool => tool.name !== checkpointTool.name) : tools;
-      return { tools: visible };
+      const available = visible.filter(tool => tool.name !== localImageTool.name);
+      if ((root || folderProject) && available.some(tool => tool.name === 'upload_image')) available.push(localImageTool);
+      return { tools: available };
     }
     catch (error) { throw requestError(error, 'tools_list'); }
   });
   local.setRequestHandler('tools/call', async (request) => {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.params.arguments?.project_id)) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Read and pass the explicit project_id from the governing foundocs.json.');
+    const binding = folderProject ? await folderProject(local) : null;
     if (folderProject) {
-      if (await folderProject(local) !== request.params.arguments.project_id) {
+      if (binding?.projectId !== request.params.arguments.project_id) {
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'No matching Foundocs binding in this folder.');
       }
       await ensureConnected();
@@ -168,6 +172,10 @@ try {
       const { name, arguments: args } = request.params;
       // A host may reuse a cached tool without listing this bridge first.
       if (!argumentDefaults) await refreshToolInventory().catch(() => {});
+      if (name === localImageTool.name) {
+        if (!argumentDefaults?.has('upload_image') || (!binding && (!root || args.project_id !== projectId))) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Image upload is unavailable for this project.');
+        return await uploadLocalImage({ root: binding?.root ?? root, args, endpoint: url, credential: () => readCredential(credentialPath, projectId, workspaceId) });
+      }
       const defaults = { ...argumentDefaults?.get(name) };
       if (args?.view !== 'index') delete defaults.includeRetrievalContext;
       const params = Object.keys(defaults).length > 0 ? { ...request.params, arguments: { ...defaults, ...args } } : request.params;
