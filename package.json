@@ -1,6 +1,6 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
     "summary": "Upload project images by file path and insert the returned Markdown."
