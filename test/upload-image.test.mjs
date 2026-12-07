@@ -5,6 +5,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { uploadLocalImage } from '../src/upload-image.mjs';
 
+test('scene upload preserves source bytes and validates the returned project-scoped reference', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'scene-project-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = '{"type":"excalidraw","version":2,"elements":[]}';
+  await writeFile(join(root, 'scene.excalidraw'), source);
+  const ref = '/api/projects/project/scenes/' + 'a'.repeat(64) + '.excalidraw';
+  const upload = returned => uploadLocalImage({ root, scene: true, args: { project_id: 'project', filePath: 'scene.excalidraw', alt: '그림' },
+    endpoint: 'https://mcp.example/mcp', credential: async () => 'test', send: async (url, init) => {
+      assert.equal(url.pathname, '/api/projects/project/scenes');
+      assert.equal(url.searchParams.get('alt'), '그림');
+      assert.equal(init.body.toString(), source);
+      return Response.json({ url: returned, size: init.body.length, markdown: '![그림](' + returned + ')' });
+    } });
+  assert.equal((await upload(ref)).structuredContent.url, ref);
+  assert.equal((await upload('https://other.test' + ref)).isError, true);
+});
+
 test('local image uploads bytes only to the MCP origin and rejects a symlink outside the project', async t => {
   const root = await mkdtemp(join(tmpdir(), 'image-project-'));
   const outside = await mkdtemp(join(tmpdir(), 'image-outside-'));
