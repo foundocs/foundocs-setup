@@ -4,7 +4,7 @@
 import { Client, StreamableHTTPClientTransport, SdkError, SdkErrorCode, SdkHttpError, UnauthorizedError } from '@modelcontextprotocol/client';
 import { Server, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
-import { localImageTool, uploadLocalImage } from './upload-image.mjs';
+import { localImageTool, localSceneTool, uploadLocalImage } from './upload-image.mjs';
 import { readCredential } from './auth.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -140,8 +140,9 @@ try {
       checkpointRoute = supported ? 'local' : checkpointWasLocal ? 'blocked' : 'remote';
       if (supported) checkpointWasLocal = true;
       const visible = supported ? [...tools, checkpointTool] : checkpointRoute === 'blocked' ? tools.filter(tool => tool.name !== checkpointTool.name) : tools;
-      const available = visible.filter(tool => tool.name !== localImageTool.name);
+      const available = visible.filter(tool => tool.name !== localImageTool.name && tool.name !== localSceneTool.name);
       if ((root || folderProject) && available.some(tool => tool.name === 'upload_image')) available.push(localImageTool);
+      if ((root || folderProject) && available.some(tool => tool.name === 'upload_excalidraw')) available.push(localSceneTool);
       return { tools: available };
     }
     catch (error) { throw requestError(error, 'tools_list'); }
@@ -172,9 +173,10 @@ try {
       const { name, arguments: args } = request.params;
       // A host may reuse a cached tool without listing this bridge first.
       if (!argumentDefaults) await refreshToolInventory().catch(() => {});
-      if (name === localImageTool.name) {
-        if (!argumentDefaults?.has('upload_image') || (!binding && (!root || args.project_id !== projectId))) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Image upload is unavailable for this project.');
-        return await uploadLocalImage({ root: binding?.root ?? root, args, endpoint: url, credential: () => readCredential(credentialPath, projectId, workspaceId) });
+      if (name === localImageTool.name || name === localSceneTool.name) {
+        const scene = name === localSceneTool.name;
+        if (!argumentDefaults?.has(scene ? 'upload_excalidraw' : 'upload_image') || (!binding && (!root || args.project_id !== projectId))) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Image upload is unavailable for this project.');
+        return await uploadLocalImage({ scene, root: binding?.root ?? root, args, endpoint: url, credential: () => readCredential(credentialPath, projectId, workspaceId) });
       }
       const defaults = { ...argumentDefaults?.get(name) };
       if (args?.view !== 'index') delete defaults.includeRetrievalContext;

@@ -12,7 +12,13 @@ export const localImageTool = {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
 };
 
-export async function uploadLocalImage({ root, args, endpoint, credential, send = fetch }) {
+export const localSceneTool = {
+  ...localImageTool,
+  name: 'upload_local_excalidraw',
+  description: 'Upload a .excalidraw scene inside the bound project (up to 4 MiB) and get its Markdown image reference. The original JSON is readable by project readers and when referenced by a current public document.',
+};
+
+export async function uploadLocalImage({ root, args, endpoint, credential, send = fetch, scene = false }) {
   const error = message => ({ isError: true, content: [{ type: 'text', text: message }] });
   if (!root || typeof args.filePath !== 'string' || !args.filePath || (args.alt !== undefined && (typeof args.alt !== 'string' || args.alt.length > 200 || /[\r\n]/.test(args.alt)))) return error('Supply a project image path and optional one-line alt text.');
   let bytes;
@@ -21,7 +27,8 @@ export async function uploadLocalImage({ root, args, endpoint, credential, send 
     const path = await realpath(resolve(directory, args.filePath));
     const subpath = relative(directory, path);
     if (!subpath || subpath.startsWith('..' + sep) || subpath === '..' || isAbsolute(subpath) || subpath.split(sep).some(part => part.startsWith('.'))) return error('Choose an image inside the bound project, outside hidden directories.');
-    if (!/\.(?:png|jpe?g|gif|webp)$/i.test(path)) return error('Use a PNG, JPEG, GIF or WebP file.');
+    if (scene && !/\.excalidraw$/i.test(path)) return error('Choose a .excalidraw file.');
+    if (!scene && !/\.(?:png|jpe?g|gif|webp)$/i.test(path)) return error('Use a PNG, JPEG, GIF or WebP file.');
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stat = await file.stat();
@@ -37,12 +44,15 @@ export async function uploadLocalImage({ root, args, endpoint, credential, send 
       bytes = buffer.subarray(0, used);
     } finally { await file.close(); }
   } catch { return error('Cannot read the selected project image.'); }
-  const target = new URL('/api/projects/' + encodeURIComponent(args.project_id) + '/images', endpoint);
+  const target = new URL('/api/projects/' + encodeURIComponent(args.project_id) + (scene ? '/scenes' : '/images'), endpoint);
   if (args.alt) target.searchParams.set('alt', args.alt);
   const response = await send(target, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25000),
     headers: { Authorization: 'Bearer ' + await credential(), 'Content-Type': 'application/octet-stream' }, body: bytes });
   if (!response.ok) return error('Image upload failed (HTTP ' + response.status + '). Check the file, project write permission and storage availability.');
   const result = await response.json();
-  if (!/^https:\/\/foundocs\.velodyusercontents\.com\/images\/[0-9a-f]{64}\.(?:png|jpeg|gif|webp)$/.test(result.url) || typeof result.markdown !== 'string' || result.size !== bytes.length) return error('Invalid image upload receipt.');
+  const scenePrefix = '/api/projects/' + args.project_id + '/scenes/';
+  const validUrl = scene ? typeof result.url === 'string' && result.url.startsWith(scenePrefix) && /^[a-f0-9]{64}\.excalidraw$/.test(result.url.slice(scenePrefix.length))
+    : /^https:\/\/foundocs\.velodyusercontents\.com\/images\/[0-9a-f]{64}\.(?:png|jpeg|gif|webp)$/.test(result.url);
+  if (!validUrl || typeof result.markdown !== 'string' || result.size !== bytes.length) return error('Invalid image upload receipt.');
   return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
 }
