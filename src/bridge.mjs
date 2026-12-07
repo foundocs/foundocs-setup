@@ -10,7 +10,18 @@ import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { episodeCheckpoint } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
 
+import setupPackage from '../package.json' with { type: 'json' };
+import { checkSessionUpdate } from '../skills/foundocs/scripts/check-update.mjs';
+
 const scopedReadNames = new Set(['get_project_context', 'search_docs', 'explore_docs', 'get_doc', 'get_docs']);
+
+const sessionUpdateTool = {
+  name: 'check_session_update',
+  description: 'On first Foundocs use in this chat, check npm for a newer stable runtime. Reuse one conversation UUID across reconnects and project switches. Only an update_available result offers a version for user approval.',
+  inputSchema: { type: 'object', additionalProperties: false, required: ['project_id', 'sessionId'], properties: {
+    project_id: { type: 'string', format: 'uuid' }, sessionId: { type: 'string', format: 'uuid' },
+  } },
+};
 
 // A discriminated action tool may advertise its fields on each object variant.
 function advertisesUnifiedTree(schema) {
@@ -64,7 +75,7 @@ function requestError(error, name) {
     { code, retryable, ...(tool ? { tool } : {}), ...(httpStatus !== undefined ? { httpStatus } : {}), ...(remoteCode !== undefined ? { remoteCode } : {}) });
 }
 
-export async function runBridge({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, folderProject }) {
+export async function runBridge({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, folderProject, updateStorage }) {
 let remote, local, checkpointRoute = 'remote', checkpointWasLocal = false;
 let argumentDefaults, inventoryRequest;
 const checkpointTool = {
@@ -143,6 +154,9 @@ try {
       const available = visible.filter(tool => tool.name !== localImageTool.name && tool.name !== localSceneTool.name);
       if ((root || folderProject) && available.some(tool => tool.name === 'upload_image')) available.push(localImageTool);
       if ((root || folderProject) && available.some(tool => tool.name === 'upload_excalidraw')) available.push(localSceneTool);
+      if (updateStorage) {
+        return { tools: [...available.filter(tool => tool.name !== sessionUpdateTool.name), sessionUpdateTool] };
+      }
       return { tools: available };
     }
     catch (error) { throw requestError(error, 'tools_list'); }
@@ -155,6 +169,15 @@ try {
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'No matching Foundocs binding in this folder.');
       }
       await ensureConnected();
+    }
+    if (updateStorage && request.params.name === sessionUpdateTool.name) {
+      const args = request.params.arguments;
+      if (args.project_id !== (binding?.projectId ?? projectId) ||
+          typeof args.sessionId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.sessionId)) {
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Use the bound project and one UUID for the current chat.');
+      }
+      const data = await checkSessionUpdate(updateStorage, args.sessionId, setupPackage.version);
+      return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
     }
     if (checkpointRoute !== 'remote' && request.params.name === checkpointTool.name) {
       const args = request.params.arguments;

@@ -42,7 +42,7 @@ async function saveState(path, state) {
   } finally { await rm(temporary, { force: true }); }
 }
 
-async function latestRelease(fetcher) {
+export async function latestRelease(fetcher) {
   const response = await fetcher(ENDPOINT, {
     headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(5000),
   });
@@ -63,6 +63,29 @@ async function latestRelease(fetcher) {
   const summary = typeof data.foundocsRelease?.summary === 'string'
     ? data.foundocsRelease.summary.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500) : null;
   return { version: data.version, summary: summary || null };
+}
+
+// The host can multiplex chats or replace a bridge mid-chat. A private empty
+// receipt is claimed before lookup, including failed lookups and racing calls.
+export async function checkSessionUpdate(storageDir, sessionId, installedVersion) {
+  try {
+    const directory = join(storageDir, 'update-sessions');
+    await safeDirectory(directory);
+    const receipt = createHash('sha256').update(sessionId.toLowerCase()).digest('hex');
+    try {
+      const handle = await open(join(directory, receipt), 'wx', 0o600);
+      await handle.close();
+    } catch (error) {
+      if (error.code === 'EEXIST') return { status: 'already_checked' };
+      throw error;
+    }
+    const { version } = await latestRelease(fetch);
+    return newer(version, installedVersion)
+      ? { status: 'update_available', installedVersion, latestVersion: version }
+      : { status: 'up_to_date' };
+  } catch {
+    return { status: 'unavailable' };
+  }
 }
 
 export async function checkUpdate(rootPath, options = {}) {
@@ -121,7 +144,7 @@ export async function checkUpdate(rootPath, options = {}) {
   } catch { return { ok: true, status: 'unavailable', shouldPrompt: false }; }
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+if (import.meta.url.endsWith('/check-update.mjs') && process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const args = process.argv.slice(2);
   let result = { ok: true, status: 'unavailable', shouldPrompt: false };
   if (args[0] === '--root' && (args.length === 2 || (args.length === 4 && args[2] === '--defer'))) {

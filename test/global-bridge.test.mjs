@@ -52,12 +52,13 @@ test('global discovery is silent outside the selected binding and cached tools c
   }
   assert.deepEqual(methods, []);
   await writeFile(config, JSON.stringify({ workspace_id: workspace, project_id: project }));
-  assert.deepEqual(await list(), ['get_doc']);
+  assert.deepEqual(await list(), ['get_doc', 'check_session_update']);
   await assert.rejects(call(randomUUID()));
   await call(project);
   const before = methods.length;
   roots = [];
   assert.deepEqual(await list(), []);
   await assert.rejects(call(project));
+  await assert.rejects(client.callTool({ name: 'check_session_update', arguments: { project_id: project, sessionId: randomUUID() } }));
   assert.equal(methods.length, before);
 });

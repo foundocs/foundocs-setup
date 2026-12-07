@@ -553,9 +553,11 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
   const state = stateText === null ? { version: 1, root, files: {} } : parseJson(stateText, statePath);
   if (state.version !== 1 || state.root !== root || !plainObject(state.files)) fail('preflight', 'Invalid skill installation metadata. Existing assets were preserved.');
   const entries = [], pending = { ...state, files: { ...state.files } }, complete = { ...state, files: { ...state.files } };
-  const retiredName = `${client === 'claude' ? '.claude' : '.agents'}/skills/foundocs/references/effect-measurement.md`;
-  const retired = state.files[retiredName];
-  if (retired) {
+  const prefix = client === 'claude' ? '.claude' : '.agents';
+  for (const name of ['references/effect-measurement.md', 'scripts/session-start.mjs']) {
+    const retiredName = `${prefix}/skills/foundocs/${name}`;
+    const retired = state.files[retiredName];
+    if (!retired) continue;
     const path = join(root, retiredName);
     await safeParent(root, path);
     const before = await textFile(path);
@@ -586,11 +588,30 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
   const config = before === null ? {} : parseJson(before, path);
   if (config.hooks !== undefined && !plainObject(config.hooks)) fail('preflight', 'Hooks must be an object.', { path });
   config.hooks ??= {};
-  const desiredHooks = [
-    ['SessionStart', 'sessionHook', { matcher: '^(startup|resume|clear|fork)$', hooks: [{ type: 'command', command: sessionHookCommand(client, projectId), timeout: 60 }] }],
-    ...['UserPromptSubmit', 'Stop'].map(event => [event, `episode${event}Hook`, { hooks: [{ type: 'command', command: episodeHookCommand(client, projectId), timeout: 5 }] }]),
-  ];
   let changed = false;
+  // An opted-out or already removed update hook is a valid migration state.
+  const startGroups = config.hooks.SessionStart;
+  if (Array.isArray(startGroups)) {
+    const oldCommand = sessionHookCommand(client, projectId);
+    const owned = state.sessionHook;
+    const remaining = startGroups.flatMap(group => {
+      if (!Array.isArray(group?.hooks)) return [group];
+      if (owned?.file === hookFile && [owned.installedHash, owned.pendingHash].includes(digest(JSON.stringify(group)))) {
+        changed = true;
+        return [];
+      }
+      const hooks = group.hooks.filter(handler => handler?.command !== oldCommand);
+      if (hooks.length === group.hooks.length) return [group];
+      changed = true;
+      return hooks.length ? [{ ...group, hooks }] : [];
+    });
+    if (changed && remaining.length) config.hooks.SessionStart = remaining;
+    else if (changed) delete config.hooks.SessionStart;
+  }
+  delete complete.sessionHook;
+  const desiredHooks = ['UserPromptSubmit', 'Stop'].map(event => [
+    event, `episode${event}Hook`, { hooks: [{ type: 'command', command: episodeHookCommand(client, projectId), timeout: 5 }] },
+  ]);
   for (const [event, stateKey, desired] of desiredHooks) {
     const groups = config.hooks[event] ?? [];
     if (!Array.isArray(groups) || groups.some(group => !plainObject(group) || !Array.isArray(group.hooks) || group.hooks.some(hook => !plainObject(hook)))) fail('preflight', `${event} hooks must be matcher groups.`, { path });
@@ -601,7 +622,7 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
       ? ![owned.installedHash, owned.pendingHash].includes(digest(JSON.stringify(group)))
       : JSON.stringify(group) !== JSON.stringify(desired));
     if (matches.length > 1 || (owned?.installedHash && matches.length !== 1) || modified) {
-      fail('preflight', `The Foundocs ${event === 'SessionStart' ? 'session' : event} hook was modified or removed. Preserve and reconcile the hook before updating.`, { path, skills: { status: 'conflict' } });
+      fail('preflight', `The Foundocs ${event} hook was modified or removed. Preserve and reconcile the hook before updating.`, { path, skills: { status: 'conflict' } });
     }
     if (!matches.length) { groups.push(desired); changed = true; }
     else { changed ||= JSON.stringify(matches[0]) !== JSON.stringify(desired); groups[groups.indexOf(matches[0])] = desired; }
@@ -665,7 +686,7 @@ export async function planBoundSkills(root, client, directory, assets) {
 }
 
 function skillsInstalled() {
-  return { status: 'installed', hostVerification: 'required', next: 'Review and trust the SessionStart, UserPromptSubmit and Stop hooks in the host (Codex: /hooks). Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
+  return { status: 'installed', hostVerification: 'required', next: 'Review and trust the UserPromptSubmit and Stop hooks in the host (Codex: /hooks). Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
 }
 
 async function installedFormat(root, manifest) {
@@ -694,7 +715,7 @@ async function skillInstructionEntries(root, manifest, oldFormat) {
 
 // One lock and a complete preflight cover runtime, instructions, assets and hooks.
 // Commit runtime metadata before the skill release marker so an interrupted
-// update remains discoverable by the old SessionStart hook on the next session.
+// update can be safely retried with the same version.
 export async function updateInstallation(rootPath, options = {}) {
   const { root, directory } = await loadInstallation(rootPath, options);
   await checkGitRoot(root);

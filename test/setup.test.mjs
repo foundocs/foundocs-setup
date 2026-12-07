@@ -286,7 +286,8 @@ test('durable Codex bridge relays MCP metadata/results and explicit project unch
   let stderr = ''; transport.stderr?.on('data', (chunk) => { stderr += chunk; });
   await client.connect(transport);
   const list = await client.listTools();
-  assert.deepEqual(list.tools, [tool]);
+  assert.deepEqual(list.tools.map(item => item.name), [tool.name, 'check_session_update']);
+  assert.deepEqual(list.tools[0], tool);
   const result = await client.callTool({ name: 'get_project_context', arguments: { project_id: projectId } });
   assert.equal(result.structuredContent.data.project.id, projectId);
   await assert.rejects(client.callTool({ name: 'get_project_context', arguments: {} }), /project_id/);

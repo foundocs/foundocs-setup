@@ -58,7 +58,7 @@ startup_timeout_sec = 60
 
 Each teammate runs the integration prompt once for their own clone. This creates a local private manifest/key scoped to that canonical checkout; it retains the existing valid portable TOML byte for byte. Copying, moving or cloning a checkout does not transfer its authentication. A missing local installation returns a redacted error explaining how to install or diagnose it. No `.env` loader is needed, and the agent never reads the API key.
 
-The host must have Node.js 22.19.0+ and npm/npx on its PATH. A desktop launched without your shell's PATH may need its environment configured or a restart. The first uncached `npx` launch requires npm registry access; later launches use npm's normal cache. The runtime version is pinned to an exact release for reproducibility. Reinstalling/authenticating preserves an existing valid pin. Since 0.3.21, `update` and its `update-skills` compatibility alias advance the recorded runtime pin together with skills; SessionStart uses the same full-update path. Reconnect the host after an update and review changed hook definitions. A pinned registry command requires that release to have been published; local pre-release verification uses a packed artifact installed in an isolated fixture.
+The host must have Node.js 22.19.0+ and npm/npx on its PATH. A desktop launched without your shell's PATH may need its environment configured or a restart. The first uncached `npx` launch requires npm registry access; later launches use npm's normal cache. The runtime version is pinned to an exact release for reproducibility. Reinstalling/authenticating preserves an existing valid pin. Since 0.3.21, `update` and its `update-skills` compatibility alias advance the recorded runtime pin together with skills. Reconnect the host after an update and review changed hook definitions. A pinned registry command requires that release to have been published; local pre-release verification uses a packed artifact installed in an isolated fixture.
 
 The runtime starts from the host's working directory and selects the nearest `foundocs.json`. It stops at a Git checkout boundary, a malformed nearer file or a project-ID mismatch. It never searches another checkout for a working credential. It validates the canonical root, project/workspace IDs, endpoint, recorded attempt, expected private credential path and file permissions before opening the remote connection. The explicit `--project-id` protects a nested project from silently inheriting its parent's transport. These are startup identity checks: tool calls still pass their explicit `project_id` unchanged and the remote server retains its existing workspace authorization rules.
 
@@ -122,7 +122,7 @@ The equivalent command for this release is `npx --yes @foundocs/foundocs-setup@l
 
 The unified update preserves project identity, authentication helpers, private keys and unrelated MCP settings while upgrading the recorded runtime pin. Historical project configuration names require the existing install migration first. The private `skills.json` records installed/pending asset hashes for interruption recovery. Foreign same-name files and local skill edits stop installation/update before project writes; move or reconcile the reported file explicitly, then retry. Unrelated skills and instructions are retained. `rollback` includes skill assets and preserves concurrent edits.
 
-`doctor` reports missing, outdated or conflicting skill files separately from MCP diagnostics and points to `update-skills`. A successful `skills.status: installed` verifies files only; the selected host must still discover the skill after reconnection/restart when needed. Neither setup nor doctor claims that a model executed the skill or will always follow it. A SessionStart skill-update hook is installed; no background knowledge collection is installed.
+`doctor` reports missing, outdated or conflicting skill files separately from MCP diagnostics and points to `update-skills`. A successful `skills.status: installed` verifies files only; the selected host must still discover the skill after reconnection/restart when needed. Neither setup nor doctor claims that a model executed the skill or will always follow it.
 
 The package's `skills/` and `templates/` directories must be included in every tarball. Run package tests and a packed-CLI smoke check before publishing; keep production's exact version pinned to a registry-verified release.
 
@@ -136,29 +136,19 @@ Dreaming inspects dispersed knowledge and similar folders within its existing si
 
 Only a server-verified path-only update within the same category may be applied automatically: body, title, TL;DR, ordered tags, creation date and other metadata must stay unchanged. Semantic, category and mixed changes retain owner review. Older servers without explicit automatic-move support receive review candidates. Prior moves and proposal history guide deduplication so repeated runs avoid cosmetic renames.
 
-The skills explain stable IDs, previous-path aliases, relative-link bases, move receipts and versioned requests. Ordinary move undo uses the discovered `get_content_moves` / `undo_content_move` tools on explicit request; a Dreaming move returns to the exact saved proposal’s owner review for `revert`. New server tools are discovered dynamically. This release updates guidance, not an older server’s capabilities. Existing installations receive the guidance through `update-skills` or their enabled SessionStart update hook.
+The skills explain stable IDs, previous-path aliases, relative-link bases, move receipts and versioned requests. Ordinary move undo uses the discovered `get_content_moves` / `undo_content_move` tools on explicit request; a Dreaming move returns to the exact saved proposal’s owner review for `revert`. New server tools are discovered dynamically. This release updates guidance, not an older server’s capabilities. Existing installations receive the guidance through `update-skills`.
 
 ## Session discovery
 
 The Foundocs skill reached through the managed bootstrap guides the agent to resolve the configured project and read `get_project_context({ project_id, view: "index" })` once on the first use of each project in a session. The compact index combines frequently retrieved, recently beneficial and recently updated documents and knowledge. It is a discovery shortcut: if an entry is absent or insufficient, the agent continues with metadata, path and body searches across active content. Index exposure does not add retrieval records.
 
-On compatible servers, the bridge requests retrieval guidance for index calls, and the skill uses `search_docs(view: "preview")` to compare candidates before opening them. Excerpt search returns original passages. The [Dreaming protocol](skills/foundocs/references/dreaming.md#retrieval-context-for-future-reads) explains how an explicitly requested run builds guidance from actual read feedback. Older servers without index or preview mode remain usable through the existing context call and excerpt search. Index retrieval remains agent guidance; the separate SessionStart hook updates managed runtime pins and skills. The same instructions ship in new installations and `update-skills`.
+On compatible servers, the bridge requests retrieval guidance for index calls, and the skill uses `search_docs(view: "preview")` to compare candidates before opening them. Excerpt search returns original passages. The [Dreaming protocol](skills/foundocs/references/dreaming.md#retrieval-context-for-future-reads) explains how an explicitly requested run builds guidance from actual read feedback. Older servers without index or preview mode remain usable through the existing context call and excerpt search. Index retrieval remains agent guidance. The same instructions ship in new installations and `update-skills`.
 
-## Automatic runtime and skill updates (0.3.21)
+## Runtime and skill updates
 
-Setup and `update` install a `SessionStart` command hook in `.codex/hooks.json` (Codex) or `.claude/settings.json` (Claude Code), preserving unrelated hooks and settings. On startup, resume, clear or fork, it checks public npm metadata and automatically installs a newer stable release using its exact version. Each event performs a fresh lookup, rather than reusing the manual checker's 24-hour cache. The exact stable version updates the installer-owned MCP runtime pin, skills, managed instructions and hooks together. Project identity, credentials and unrelated settings stay unchanged. The running MCP process loads the new runtime only after reconnect/restart.
+On first Foundocs use in each chat the bundled skill calls the local MCP tool `check_session_update` with a conversation UUID. The runtime checks npm and offers a newer stable version once. Choosing to update installs that exact version. Skipping or an unavailable registry lets work continue. Reconnect MCP after an update.
 
-Existing installations enable this once, without a new connection code:
-
-```sh
-npx --yes @foundocs/foundocs-setup@latest update --root /absolute/project
-```
-
-The same command is the manual update command. `update-skills` remains a compatibility alias for this full update, so previously installed SessionStart hooks also upgrade the runtime. Run `npx --yes @foundocs/foundocs-setup@latest doctor --root /absolute/project` afterward to check files and connectivity. Host trust still applies: review and trust new hooks with Codex `/hooks`, and accept the project settings/hook review in Claude Code. Disabled or untrusted hooks do not run. Never bypass the host's trust policy. Restart/reload the host if needed; installation does not prove host execution. Claude's hook requests a skill re-scan after a successful update; already loaded Codex instructions may require a reload.
-
-The registry request has a five-second timeout and package execution a 45-second timeout. Failures remain non-blocking and do not print credentials or raw child output. Setup locks, asset hashes and hook ownership prevent concurrent writes and overwrites of local edits; the updater rejects a downgrade of either installed skills or runtime. All managed changes are preflighted before any project write. Runtime configuration and metadata commit before the skill release marker, allowing the next session to retry interrupted updates. Resolve a reported conflict manually, then rerun the command. Remove or disable the Foundocs SessionStart handler in the host to opt out; setup will preserve a modified/removed managed hook as a conflict rather than silently restoring it.
-
-The bundled `check-update.mjs` remains a read-only manual version checker, with its 24-hour cache and deferral support for older clients. It does not itself install packages. The automatic hook intentionally ignores those old offer/deferral decisions. Private check state lives under `~/.local/share/foundocs/setup/update-checks` or the corresponding `FOUNDOCS_SETUP_HOME` directory. The installer manages both scripts, `foundocs/release.json` and the hook through its update/rollback lifecycle.
+Existing project installations can migrate once with `npx --yes @foundocs/foundocs-setup@latest update --root /absolute/project`, including when the previous update hook was disabled. Global installations use `workspace update` with the registered client and storage. The [update guide](skills/foundocs/references/updates.md) covers both paths.
 
 ## Archival and Dreaming
 
@@ -170,7 +160,7 @@ Manual identified targets execute on explicit request. Dreaming never archives a
 
 ### Upgrade an existing global installation
 
-Run `npx --yes @foundocs/foundocs-setup@latest workspace update --client codex` (or `--client claude`) and reopen the host. If you registered with a custom storage directory, pass the same `--storage` path. This refreshes the host configuration and skills using the existing workspace registrations and credentials.
+Run `npx --yes @foundocs/foundocs-setup@latest workspace update --client codex` (or `--client claude`) and reopen the host. If you registered with a custom storage directory, pass the same `--storage` path. This refreshes the host configuration and bootstrap guides using the existing workspace registrations and credentials. For the current linked folder, run the same package version with `project link --client CLIENT --root ABSOLUTE_PROJECT_ROOT --workspace WORKSPACE_ID --id PROJECT_ID`, passing the original storage location. Read the IDs from this folder’s foundocs.json. Reopen the chat to load its refreshed skills.
 
 Ordinary chats in unlinked folders have no Foundocs tools or automatic knowledge or episode capture. You can still explicitly ask to create or link a Foundocs project there. In a linked folder the global bridge serves only that folder’s workspace and project. Reopen the chat after linking if the host cached the empty tool list.
 
@@ -258,7 +248,7 @@ npx --yes @foundocs/foundocs-setup@latest update --root "$PWD"
 
 This updates the recorded MCP runtime pin, all bundled skills, managed instructions
 and hooks without another connection code. `update-skills` is a compatibility alias
-for the same operation; old SessionStart hooks therefore gain runtime updates too.
+for the same operation.
 Recorded legacy transports migrate in this flow. Historical project configuration
 names still require the existing install migration first. Changed or unowned
 settings and managed skill/hook conflicts stop preflight without overwriting them.

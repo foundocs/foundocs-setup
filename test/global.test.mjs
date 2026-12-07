@@ -105,7 +105,7 @@ for (const client of ['codex', 'claude']) {
     const original = JSON.stringify({ workspace_id: ws.id, project_id: project.id, episodes: { enabled: false } });
     const config = join(f.root, 'foundocs.json');
     await writeFile(config, original);
-    const link = () => f.project('link', { id: project.id });
+    const link = () => f.project('link', { workspace: ws.id, id: project.id });
     assert.equal((await link()).status, 'already_linked');
     assert.equal(await readFile(config, 'utf8'), original);
     const guidance = await readFile(instructions, 'utf8');
@@ -117,6 +117,7 @@ for (const client of ['codex', 'claude']) {
       assert.ok(guidance.includes(`(${relative})`));
       const skill = await readFile(join(f.root, relative), 'utf8');
       assert.ok(skill.startsWith(`---\nname: ${name}\n`));
+      if (name === 'foundocs') assert.match(skill, /check_session_update/);
       if (name === 'foundocs-capture-episode') assert.match(skill, /handing a running local app to the user without a PR/);
     }
     const selection = await readFile(join(skills, 'foundocs/references/configuration.md'), 'utf8');
