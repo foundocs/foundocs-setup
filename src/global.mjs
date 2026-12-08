@@ -35,7 +35,7 @@ async function readJson(path) {
 }
 
 function registryPath(dir, client) {
-  if (!['codex', 'claude'].includes(client)) fail('Choose --client codex or claude.');
+  if (!['codex', 'claude', 'gemini'].includes(client)) fail('Choose --client codex, claude or gemini.');
   return join(dir, client + '.json');
 }
 
@@ -80,11 +80,19 @@ async function workspaceSkills(client) {
 async function prepareHost(input, dir) {
   const { client, workspaceId } = input;
   const home = homedir();
-  const configHome = client === 'codex' ? process.env.CODEX_HOME ?? join(home, '.codex') : process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude');
+  const configHome = {
+    gemini: join(process.env.GEMINI_CLI_HOME ?? home, '.gemini'),
+    codex: process.env.CODEX_HOME ?? join(home, '.codex'),
+    claude: process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude'),
+  }[client];
   if (!isAbsolute(configHome)) fail('Client configuration must have an absolute location.');
   const name = serverName(workspaceId);
   const args = ['--yes', '@foundocs/foundocs-setup@' + version, 'mcp-global', '--client', client, '--workspace', workspaceId, '--storage', dirname(dir)];
-  const configPath = client === 'codex' ? join(configHome, 'config.toml') : process.env.CLAUDE_CONFIG_DIR ? join(configHome, '.claude.json') : join(home, '.claude.json');
+  const configPath = {
+    gemini: join(configHome, 'settings.json'),
+    codex: join(configHome, 'config.toml'),
+    claude: join(process.env.CLAUDE_CONFIG_DIR ?? home, '.claude.json'),
+  }[client];
   const current = await textFile(configPath);
   const parseHost = text => client === 'codex' ? parseToml(text ?? '') : JSON.parse(text ?? '{}');
   const entry = config => (client === 'codex' ? config.mcp_servers : config.mcpServers)?.[name];
@@ -162,8 +170,11 @@ async function prepareHost(input, dir) {
     }
     if (!configured) {
       if (await textFile(configPath) !== current) fail('Client configuration changed. Rerun the same installation.');
-      const command = client === 'codex' ? ['mcp', 'add', name, '--', 'npx', ...args] :
-        ['mcp', 'add-json', '--scope', 'user', name, JSON.stringify({ type: 'stdio', command: 'npx', args })];
+      const command = {
+        gemini: ['mcp', 'add', '--scope', 'user', name, 'npx', '--', ...args],
+        codex: ['mcp', 'add', name, '--', 'npx', ...args],
+        claude: ['mcp', 'add-json', '--scope', 'user', name, JSON.stringify({ type: 'stdio', command: 'npx', args })],
+      }[client];
       await execute(client, command, { cwd: dir, timeout: 20000 });
     }
   };

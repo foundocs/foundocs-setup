@@ -1,6 +1,6 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.5.9",
+  "version": "0.6.2",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
     "summary": "Preview and approve a first project import, configure team guidance in FOUNDOCS.md, review Dreaming history with the current host, and choose whether to update on first use in each chat."

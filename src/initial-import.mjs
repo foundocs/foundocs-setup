@@ -166,7 +166,7 @@ export async function openReview({ draft, binding, writer }) {
 export async function initialImport([action, ...args]) {
   const { values } = parseArgs({ args, options: { root: { type: 'string' }, client: { type: 'string' }, storage: { type: 'string' }, url: { type: 'string' }, exclude: { type: 'string', multiple: true } } });
   if (action === 'review') {
-    if (!isAbsolute(values.root ?? '') || !['codex', 'claude'].includes(values.client)) fail('Supply --root ABSOLUTE_PATH and --client codex or claude.');
+    if (!isAbsolute(values.root ?? '') || !['codex', 'claude', 'gemini'].includes(values.client)) fail('Supply --root ABSOLUTE_PATH and --client codex, claude or gemini.');
     const root = await realpath(values.root);
     const readBinding = async () => JSON.parse(await readFile(join(root, 'foundocs.json'), 'utf8'));
     const binding = await readBinding();

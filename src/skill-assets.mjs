@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 export const SKILL_NAME = 'foundocs-capture-knowledge';
 export const SKILL_FILES = ['SKILL.md', 'references/writing-guide.md'];
 
+export const clientSkillRoots = { codex: '.agents', claude: '.claude', gemini: '.gemini' };
+
 export function skillDirectory(client) {
-  if (!['codex', 'claude'].includes(client)) throw new Error('Unsupported skill client');
-  return `${client === 'claude' ? '.claude' : '.agents'}/skills/${SKILL_NAME}`;
+  if (!Object.hasOwn(clientSkillRoots, client)) throw new Error('Unsupported skill client');
+  return `${clientSkillRoots[client]}/skills/${SKILL_NAME}`;
 }
 
 export function knowledgePolicy(client) {

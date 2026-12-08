@@ -4,6 +4,10 @@
 
 After connecting a project, ask “Foundocs 초기 동기화 해줘” to preview existing documents and knowledge supported by the repository. The local review shows destination folders, sources and the Markdown that will be uploaded. Uncheck individual files or entire folders, then approve in the browser or in chat. Both use the same selection. Existing destinations are skipped, and failed documents can be retried together.
 
+## Gemini CLI
+
+Version 0.6.0 adds Gemini CLI. Project setup merges the Foundocs stdio server into `.gemini/settings.json`, installs skills in `.gemini/skills/`, and imports the managed project instructions from `GEMINI.md`. Open the trusted project in Gemini CLI and check `/mcp` and `/skills list`. To update, run `npx --yes @foundocs/foundocs-setup@latest update --root /absolute/project`. Global setup registers the server and workspace skill in the user's Gemini configuration.
+
 ## Discussion capture and Dreaming
 
 When a project discussion concludes, the connected agent records its topic, outcome or open question under `docs/` and saves a one- or two-sentence episode. Starting implementation also updates the relevant feature document. The agent asks when it is unclear whether a discussion belongs in the shared project and honors episode opt-out.
@@ -12,7 +16,7 @@ When you ask the agent to dream, it checks accessible project conversations from
 
 ## One installation for multiple projects
 
-In the Foundocs web agent guide, choose **글로벌로 적용** for Codex or Claude Code and copy the installation prompt. The default **이 프로젝트에만 적용** installs into a single checkout. Global installation registers the current workspace for the selected OS user and client. Reload the client to discover its MCP server and the `foundocs-workspace` skill.
+In the Foundocs web agent guide, choose **글로벌로 적용** for Codex, Claude Code or Gemini CLI and copy the installation prompt. The default **이 프로젝트에만 적용** installs into a single checkout. Global installation registers the current workspace for the selected OS user and client. Reload the client to discover its MCP server and the `foundocs-workspace` skill.
 
 Open your first project folder and paste the separate connection prompt from the web guide. In a new folder, ask “Foundocs 프로젝트 생성하자” to create a project named after the folder, or “Foundocs의 쇼핑몰 프로젝트에 연결해 줘” to link an existing project. Both commands return the workspace and project for the agent to verify with `get_project_context`. Name collisions require selecting an ID. Switching a global binding requires confirmation of its previous project.
 
