@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Preview and approve a first project import, configure team guidance in FOUNDOCS.md, review Dreaming history with the current host, and choose whether to update on first use in each chat."
+    "summary": "Create sandboxed HTML document artifacts with a Markdown companion for AI retrieval, and open artifacts in the fullscreen reader."
   },
   "type": "module",
   "bin": {
