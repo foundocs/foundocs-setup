@@ -235,6 +235,7 @@ process.exit(result.status ?? 1);
   await chmod(shim, 0o755);
   const output = await promisify(execFile)('/bin/sh', ['-c', hook], { cwd: f.root, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FOUNDOCS_SETUP_HOME: f.storageDir, NODE_OPTIONS: `--import=${registry}` } });
   assert.match(JSON.parse(output.stdout).hookSpecificOutput.additionalContext, /updated/);
+  assert.equal(JSON.parse(await readFile(f.hookPath, 'utf8')).hooks.SessionStart, undefined);
   assert.equal(output.stderr, '');
   const manifest = JSON.parse(await readFile(join(f.privateDir, 'installation.json'), 'utf8'));
   assert.equal(manifest.runtimeVersion, currentVersion);

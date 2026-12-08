@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -42,23 +42,39 @@ async function bridge(t, options = {}) {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const mcpUrl = `http://127.0.0.1:${server.address().port}/mcp`;
-  const client = new Client({ name: 'bridge-error-test', version: '1' });
-  t.after(async () => { await client.close(); if (server.listening) await new Promise(resolve => server.close(resolve)); await rm(base, { recursive: true, force: true }); });
+  let client;
+  t.after(async () => { await client?.close(); if (server.listening) await new Promise(resolve => server.close(resolve)); await rm(base, { recursive: true, force: true }); });
   await install(root, { version: 1, client: 'codex', projectId, workspaceId, attemptId: randomUUID(), code: 'one_time_bridge_error_code', exchangeUrl: 'https://api.example.test/exchange', mcpUrl }, {
     storageDir, probeClient: async () => ({ client: 'codex', version: 'fixture', helper: 'supported' }),
     fetch: async () => Response.json({ value: key, projectId, workspaceId, key: { id: randomUUID() } }),
     diagnose: async () => ({ status: 'diagnostic_passed', hostVerification: 'required' }),
   });
   let stderr = '';
-  const transport = new StdioClientTransport({ command: process.execPath, args: [new URL('../src/cli.mjs', import.meta.url).pathname, 'mcp', '--project-id', projectId], cwd: root, env: { ...process.env, FOUNDOCS_SETUP_HOME: storageDir }, stderr: 'pipe' });
-  transport.stderr?.on('data', chunk => { stderr += chunk; });
-  await client.connect(transport);
-  if (!options.skipDiscovery) await client.listTools();
+  const registry = join(base, 'registry.mjs'), checks = join(base, 'checks');
+  await writeFile(registry, `
+    import { appendFileSync } from 'node:fs';
+    const original = globalThis.fetch;
+    globalThis.fetch = (url, init) => {
+      if (String(url) !== 'https://registry.npmjs.org/@foundocs%2ffoundocs-setup/latest') return original(url, init);
+      appendFileSync(${JSON.stringify(checks)}, '1');
+      if (${JSON.stringify(options.registryFails === true)}) throw new Error('offline');
+      return Response.json({ name: '@foundocs/foundocs-setup', version: ${JSON.stringify(options.latest ?? '0.0.0')} });
+    };
+  `);
+  async function connect() {
+    await client?.close();
+    client = new Client({ name: 'bridge-error-test', version: '1' });
+    const transport = new StdioClientTransport({ command: process.execPath, args: [new URL('../src/cli.mjs', import.meta.url).pathname, 'mcp', '--project-id', projectId], cwd: root, env: { ...process.env, FOUNDOCS_SETUP_HOME: storageDir, NODE_OPTIONS: `--import=${registry}` }, stderr: 'pipe' });
+    transport.stderr?.on('data', chunk => { stderr += chunk; });
+    await client.connect(transport);
+    if (!options.skipDiscovery) await client.listTools();
+  }
+  await connect();
   const call = (name = 'get_doc', args = {}) => {
     const params = { name, arguments: { project_id: projectId, ...args } };
     return options.raw ? client.request({ method: 'tools/call', params }) : client.callTool(params);
   };
-  return { client, call, calls, projectId, server, get stderr() { return stderr; } };
+  return { client, connect, call, calls, projectId, server, checks, get stderr() { return stderr; } };
 }
 
 for (const scenario of ['extra field', 'missing structured content', 'invalid output schema']) test(`stdio bridge identifies ${scenario} as output validation failure without exposing response data`, async t => {
@@ -117,7 +133,9 @@ test('stdio bridge defaults only supported reads to all, through paged discovery
   const readTools = names.map(name => scopeTool(name));
   const pages = [[scopeTool('create_doc'), scopeTool('unrecognized_read')], readTools];
   const f = await bridge(t, { pages, result: { content: [] } });
-  assert.deepEqual((await f.client.listTools()).tools, pages.flat());
+  const inventory = (await f.client.listTools()).tools;
+  assert.equal(inventory.at(-1).name, 'check_session_update');
+  assert.deepEqual(inventory.slice(0, -1), pages.flat());
   for (const name of names) {
     await f.call(name);
     assert.deepEqual(f.calls.at(-1), { name, arguments: { project_id: f.projectId, scope: 'all' } });
@@ -204,3 +222,34 @@ test('stdio bridge defaults retrieval context only for index calls on compatible
   await f.call('get_project_context', { view: 'index' });
   assert.deepEqual(f.calls.at(-1).arguments, { project_id: f.projectId, scope: 'all', view: 'index' });
 });
+
+test('shared bridge checks each chat once, including races and reconnects', async t => {
+  const structuredContent = { ok: true, data: { count: 1 } };
+  const f = await bridge(t, { latest: '999.0.0', result: { structuredContent, content: [{ type: 'text', text: 'document' }] } });
+  const sessionId = randomUUID();
+  const check = async id => (await f.call('check_session_update', { sessionId: id })).structuredContent;
+  await assert.rejects(readFile(f.checks), { code: 'ENOENT' });
+  const first = await Promise.all([check(sessionId), check(sessionId)]);
+  assert.deepEqual(first.map(r => r.status).sort(), ['already_checked', 'update_available']);
+  assert.equal(first.find(r => r.latestVersion)?.latestVersion, '999.0.0');
+  assert.equal(first.find(r => r.latestVersion)?.installedVersion, JSON.parse(await readFile(new URL('../package.json', import.meta.url))).version);
+  assert.equal((await check(randomUUID())).status, 'update_available');
+  await f.connect();
+  assert.equal((await check(sessionId)).status, 'already_checked');
+  assert.deepEqual((await f.call()).structuredContent, structuredContent);
+  assert.equal(await readFile(f.checks, 'utf8'), '11');
+  assert.deepEqual(f.calls.map(c => c.name), ['get_doc']);
+});
+
+for (const [options, status] of [[{ latest: '0.0.0' }, 'up_to_date'], [{ latest: '999.0.0-beta.1' }, 'unavailable'], [{ registryFails: true }, 'unavailable']]) {
+  test(`session check returns ${status} without blocking work or retrying`, async t => {
+    const f = await bridge(t, { ...options, pages: [[scopeTool('get_doc')]], result: { content: [] } });
+    const args = { sessionId: randomUUID() };
+    await assert.rejects(f.call('check_session_update', { ...args, project_id: randomUUID() }));
+    assert.deepEqual((await f.call('check_session_update', args)).structuredContent, { status });
+    assert.deepEqual((await f.call()).content, []);
+    await f.connect();
+    assert.deepEqual((await f.call('check_session_update', args)).structuredContent, { status: 'already_checked' });
+    assert.equal(await readFile(f.checks, 'utf8'), '1');
+  });
+}

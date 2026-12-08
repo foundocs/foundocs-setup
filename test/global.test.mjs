@@ -105,11 +105,15 @@ for (const client of ['codex', 'claude', 'gemini']) {
     const original = JSON.stringify({ workspace_id: ws.id, project_id: project.id, episodes: { enabled: false } });
     const config = join(f.root, 'foundocs.json');
     await writeFile(config, original);
-    const link = () => f.project('link', { id: project.id });
+    const link = () => f.project('link', { workspace: ws.id, id: project.id });
     assert.equal((await link()).status, 'already_linked');
     assert.equal(await readFile(config, 'utf8'), original);
     const guidance = await readFile(instructions, 'utf8');
     assert.ok(guidance.startsWith('# App instructions\n'));
+    assert.match(guidance, /FOUNDOCS\.md/);
+    const teamGuide = join(f.root, 'FOUNDOCS.md');
+    assert.equal(await readFile(teamGuide, 'utf8'), '# Foundocs\n\n<!-- Enter the guidelines to follow when using Foundocs in this project. -->\n');
+    await writeFile(teamGuide, 'Our own rules\r\n');
     assert.match(guidance, /At implementation start/);
     assert.match(guidance, /Before the completion reply.*missing decisions, learnings and the delivery episode/);
     for (const name of ['foundocs', 'foundocs-capture-knowledge', 'foundocs-capture-episode']) {
@@ -117,6 +121,7 @@ for (const client of ['codex', 'claude', 'gemini']) {
       assert.ok(guidance.includes(`(${relative})`));
       const skill = await readFile(join(f.root, relative), 'utf8');
       assert.ok(skill.startsWith(`---\nname: ${name}\n`));
+      if (name === 'foundocs') assert.match(skill, /check_session_update/);
       if (name === 'foundocs-capture-episode') assert.match(skill, /handing a running local app to the user without a PR/);
     }
     const selection = await readFile(join(skills, 'foundocs/references/configuration.md'), 'utf8');
@@ -124,6 +129,7 @@ for (const client of ['codex', 'claude', 'gemini']) {
     assert.match(selection, /project_id/);
     await link();
     assert.equal(await readFile(instructions, 'utf8'), guidance);
+    assert.equal(await readFile(teamGuide, 'utf8'), 'Our own rules\r\n');
     await assert.rejects(readFile(join(f.root, client === 'codex' ? '.codex/hooks.json' : `.${client}/settings.json`)), { code: 'ENOENT' });
 
     const descriptor = join(skills, 'foundocs-capture-episode/SKILL.md');

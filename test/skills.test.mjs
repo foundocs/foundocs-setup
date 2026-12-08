@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, realpath, readdir, rename, sym
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
-import { install, updateSkills, doctor, rollback } from '../src/setup.mjs';
+import { install, updateInstallation, updateSkills, doctor, rollback } from '../src/setup.mjs';
 
 const projectId = '8e68aeb1-3a40-454f-a74d-672307e12a37';
 const workspaceId = '411212ef-b143-4cba-8411-5a7d48b616de';
@@ -69,6 +69,31 @@ async function preSkillInstallation(f, historical) {
   return { ...saved, protectedPaths: [join(f.root, `${brand}.json`), join(f.root, configName), saved.manifest.credentialPath, saved.manifest.helperPath, join(dirname(saved.manifest.helperPath), 'legacy-compat.mjs'), ...(f.client === 'codex' ? [join(dirname(saved.manifest.helperPath), 'bridge-v1.mjs')] : []), join(saved.directory, 'installation.json')] };
 }
 
+for (const client of ['codex', 'claude']) {
+  test(`${client}: install and update seed missing team rules and preserve existing bytes`, async t => {
+    const f = await fixture(t, client);
+    const path = join(f.root, 'FOUNDOCS.md');
+    const template = '# Foundocs\n\n<!-- Enter the guidelines to follow when using Foundocs in this project. -->\n';
+    await install(f.root, f.input, f.options);
+    assert.equal(await readFile(path, 'utf8'), template);
+    assert.match(await readFile(join(f.root, 'AGENTS.md'), 'utf8'), /FOUNDOCS\.md/);
+    if (client === 'claude') {
+      const instructions = await readFile(join(f.root, 'CLAUDE.md'), 'utf8');
+      assert.match(instructions, /@AGENTS\.md/);
+      assert.match(instructions, /FOUNDOCS\.md/);
+    }
+    await rm(path);
+    await updateInstallation(f.root, offlineOptions(f));
+    assert.equal(await readFile(path, 'utf8'), template);
+    for (const rules of ['', '# 팀 규칙\r\n회의 후 결정을 남긴다.']) {
+      await writeFile(path, rules);
+      await install(f.root, f.input, f.options);
+      await updateInstallation(f.root, offlineOptions(f));
+      assert.equal(await readFile(path, 'utf8'), rules);
+    }
+  });
+}
+
 test('AC-26: both clients install the same English skill and references with resolvable instruction links', async t => {
   const contents = [];
   for (const client of ['codex', 'claude']) {
@@ -101,6 +126,10 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(documents, /missing entries do not prove absence/);
     assert.match(documents, /older server lacks index mode/);
     assert.match(documents, /Explicit user destinations and formats take precedence/);
+    assert.ok(block.includes('Use `docs/<topic>/`, or `docs/` on explicit request'));
+    assert.ok(documents.includes('If they request the `docs/` root, save it there'));
+    assert.match(documents, /Choose the existing subdirectory that best fits the topic/);
+    assert.match(documents, /If none fits, create a topic-specific subdirectory/);
     assert.match(block, /Capture project discussions/);
     assert.match(block, /Before committing code/);
     assert.match(documents, /If no documentation change is needed, proceed with the commit/);

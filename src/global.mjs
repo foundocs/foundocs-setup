@@ -341,5 +341,5 @@ export async function globalCommand(command, argv) {
   if (command !== 'mcp-global' || !uuid.test(values.workspace)) fail('Unknown workspace operation.');
   const ws = selectWorkspace(registry, values.workspace);
   const { runBridge } = await import('./bridge.mjs');
-  await runBridge({ credentialPath: keyPath(dir, values.client, ws), projectId: null, workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: server => folderProject(server, ws.id) });
+  await runBridge({ updateStorage: dirname(dir), credentialPath: keyPath(dir, values.client, ws), projectId: null, workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: server => folderProject(server, ws.id) });
 }

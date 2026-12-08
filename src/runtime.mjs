@@ -72,5 +72,5 @@ export async function startRuntime(projectId, options = {}) {
   } catch {
     process.stderr.write('Foundocs could not remove retired measurement files from private installation storage.\n');
   }
-  await runBridge(manifest);
+  await runBridge({ ...manifest, updateStorage: dirname(dirname(directory)) });
 }

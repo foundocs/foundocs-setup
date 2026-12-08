@@ -75,13 +75,25 @@ export function episodeHookCommand(client, projectId) {
   return helperCommand(['node', '-e', code]);
 }
 
+async function missingProjectGuide(root) {
+  const path = join(root, 'FOUNDOCS.md');
+  try {
+    if (!(await lstat(path)).isFile()) fail('preflight', 'FOUNDOCS.md must be a regular file.', { path });
+    return [];
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const after = await readFile(new URL('../templates/FOUNDOCS.md', import.meta.url), 'utf8');
+  return [{ path, before: null, after, mode: 0o644 }];
+}
+
 export function instructions(client) {
-  if (!client) return '## Foundocs\n\nRead foundocs.json beside this governing AGENTS.md, validate its UUID project_id and pass it to every Foundocs call. If that exact configuration is missing or invalid, stop and ask; never search for a replacement. Run update-skills before document or knowledge work to install the Foundocs procedures.';
+  if (!client) return '## Foundocs\n\nBefore using Foundocs, read the team rules in FOUNDOCS.md beside this AGENTS.md. Read foundocs.json beside this governing AGENTS.md, validate its UUID project_id and pass it to every Foundocs call. If that exact configuration is missing or invalid, stop and ask; never search for a replacement. Run update-skills before document or knowledge work to install the Foundocs procedures.';
   return `## Foundocs\n\n${knowledgePolicy(client)}`;
 }
 
 function claudeInstructions(configName) {
-  return `Read and follow @AGENTS.md in this directory before using Foundocs. Use its document tree and knowledge capture guidance. The governing configuration is the ${configName} beside that AGENTS.md.`;
+  return `Read and follow @AGENTS.md in this directory before using Foundocs. Read the adjacent FOUNDOCS.md for this project’s guidelines. The governing configuration is the ${configName} beside that AGENTS.md.`;
 }
 
 export function markedBlock(existing, content, oldFormat = false) {
@@ -486,6 +498,7 @@ export async function plan(root, input, credentialPath, helperPath, { oldFormat 
       return after;
     });
   }
+  entries.push(...await missingProjectGuide(root));
   const instructionText = oldFormat ? legacyInstructions(instructions(includeSkills ? input.client : undefined)) : instructions(includeSkills ? input.client : undefined);
   await add('AGENTS.md', text => markedBlock(text ?? '', instructionText, oldFormat));
   if (input.client === 'gemini') await add('GEMINI.md', text => markedBlock(text ?? '', '@./AGENTS.md'));
@@ -572,9 +585,11 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
   const state = stateText === null ? { version: 1, root, files: {} } : parseJson(stateText, statePath);
   if (state.version !== 1 || state.root !== root || !plainObject(state.files)) fail('preflight', 'Invalid skill installation metadata. Existing assets were preserved.');
   const entries = [], pending = { ...state, files: { ...state.files } }, complete = { ...state, files: { ...state.files } };
-  const retiredName = `${clientSkillRoots[client]}/skills/foundocs/references/effect-measurement.md`;
-  const retired = state.files[retiredName];
-  if (retired) {
+  const prefix = clientSkillRoots[client];
+  for (const name of ['references/effect-measurement.md', 'scripts/session-start.mjs']) {
+    const retiredName = `${prefix}/skills/foundocs/${name}`;
+    const retired = state.files[retiredName];
+    if (!retired) continue;
     const path = join(root, retiredName);
     await safeParent(root, path);
     const before = await textFile(path);
@@ -605,11 +620,30 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
   const config = before === null ? {} : parseJson(before, path);
   if (config.hooks !== undefined && !plainObject(config.hooks)) fail('preflight', 'Hooks must be an object.', { path });
   config.hooks ??= {};
-  const desiredHooks = [
-    ['SessionStart', 'sessionHook', { matcher: '^(startup|resume|clear|fork)$', hooks: [{ type: 'command', command: sessionHookCommand(client, projectId), timeout: 60 }] }],
-    ...['UserPromptSubmit', 'Stop'].map(event => [event, `episode${event}Hook`, { hooks: [{ type: 'command', command: episodeHookCommand(client, projectId), timeout: 5 }] }]),
-  ];
   let changed = false;
+  // An opted-out or already removed update hook is a valid migration state.
+  const startGroups = config.hooks.SessionStart;
+  if (Array.isArray(startGroups)) {
+    const oldCommand = sessionHookCommand(client, projectId);
+    const owned = state.sessionHook;
+    const remaining = startGroups.flatMap(group => {
+      if (!Array.isArray(group?.hooks)) return [group];
+      if (owned?.file === hookFile && [owned.installedHash, owned.pendingHash].includes(digest(JSON.stringify(group)))) {
+        changed = true;
+        return [];
+      }
+      const hooks = group.hooks.filter(handler => handler?.command !== oldCommand);
+      if (hooks.length === group.hooks.length) return [group];
+      changed = true;
+      return hooks.length ? [{ ...group, hooks }] : [];
+    });
+    if (changed && remaining.length) config.hooks.SessionStart = remaining;
+    else if (changed) delete config.hooks.SessionStart;
+  }
+  delete complete.sessionHook;
+  const desiredHooks = ['UserPromptSubmit', 'Stop'].map(event => [
+    event, `episode${event}Hook`, { hooks: [{ type: 'command', command: episodeHookCommand(client, projectId), timeout: 5 }] },
+  ]);
   for (const [event, stateKey, desired] of desiredHooks) {
     const groups = config.hooks[event] ?? [];
     if (!Array.isArray(groups) || groups.some(group => !plainObject(group) || !Array.isArray(group.hooks) || group.hooks.some(hook => !plainObject(hook)))) fail('preflight', `${event} hooks must be matcher groups.`, { path });
@@ -620,7 +654,7 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
       ? ![owned.installedHash, owned.pendingHash].includes(digest(JSON.stringify(group)))
       : JSON.stringify(group) !== JSON.stringify(desired));
     if (matches.length > 1 || (owned?.installedHash && matches.length !== 1) || modified) {
-      fail('preflight', `The Foundocs ${event === 'SessionStart' ? 'session' : event} hook was modified or removed. Preserve and reconcile the hook before updating.`, { path, skills: { status: 'conflict' } });
+      fail('preflight', `The Foundocs ${event} hook was modified or removed. Preserve and reconcile the hook before updating.`, { path, skills: { status: 'conflict' } });
     }
     if (!matches.length) { groups.push(desired); changed = true; }
     else { changed ||= JSON.stringify(matches[0]) !== JSON.stringify(desired); groups[groups.indexOf(matches[0])] = desired; }
@@ -675,7 +709,7 @@ export async function planBoundSkills(root, client, directory, assets) {
   const path = join(root, { codex: 'AGENTS.md', claude: 'CLAUDE.md', gemini: 'GEMINI.md' }[client]);
   const before = await textFile(path);
   const after = markedBlock(before ?? '', instructions(client));
-  const entries = [...skills.entries, { path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
+  const entries = [...skills.entries, ...await missingProjectGuide(root), { path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
   return async () => {
     await stageSkills(skills);
     await applyProjectChanges(root, directory, entries);
@@ -685,7 +719,7 @@ export async function planBoundSkills(root, client, directory, assets) {
 
 function skillsInstalled(client) {
   if (client === 'gemini') return { status: 'installed', hostVerification: 'required', next: 'Reopen the trusted project in Gemini CLI. Verify Foundocs with /mcp and the project skills with /skills list. Run the installer update command for future upgrades.' };
-  return { status: 'installed', hostVerification: 'required', next: 'Review and trust the SessionStart, UserPromptSubmit and Stop hooks in the host (Codex: /hooks). Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
+  return { status: 'installed', hostVerification: 'required', next: 'Review and trust the UserPromptSubmit and Stop hooks in the host (Codex: /hooks). Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
 }
 
 async function installedFormat(root, manifest) {
@@ -703,7 +737,7 @@ async function skillInstructionEntries(root, manifest, oldFormat) {
   const targets = [['AGENTS.md', oldFormat ? legacyInstructions(policy) : policy]];
   if (manifest.client === 'gemini') targets.push(['GEMINI.md', '@./AGENTS.md']);
   if (manifest.client === 'claude') targets.push(['CLAUDE.md', claudeInstructions(configName)]);
-  const entries = [];
+  const entries = await missingProjectGuide(root);
   for (const [name, content] of targets) {
     const path = join(root, name); await safeParent(root, path);
     await writableParent(path);
@@ -715,7 +749,7 @@ async function skillInstructionEntries(root, manifest, oldFormat) {
 
 // One lock and a complete preflight cover runtime, instructions, assets and hooks.
 // Commit runtime metadata before the skill release marker so an interrupted
-// update remains discoverable by the old SessionStart hook on the next session.
+// update can be safely retried with the same version.
 export async function updateInstallation(rootPath, options = {}) {
   const { root, directory } = await loadInstallation(rootPath, options);
   await checkGitRoot(root);
@@ -888,7 +922,7 @@ export async function install(rootPath, rawInput, options = {}) {
       fail('configuration', 'Configuration write failed. The credential was saved; rerun install with the same input, or run rollback to undo unchanged setup edits.', { attemptId: saved.attemptId });
     }
     const diagnostic = await (options.diagnose ?? diagnose)(manifest, credentialPath, options);
-    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic, skills: skillsInstalled(manifest.client) };
+    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic, skills: skillsInstalled(manifest.client), ...(previousManifest ? {} : { next: 'After verifying this new host connection, follow the foundocs-initial-import skill and run its read-only initial-import offer check. Ask the returned question only when offer is true. If the user already requested a sync, prepare the review directly.' }) };
   });
 }
 

@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto';
 import { UUID, hash } from './effect-core.mjs';
 import { storageBase } from './setup.mjs';
 import { privateDir, readJson, saveJson, withStateLock } from './effect-storage.mjs';
-import { analyze, DREAM_MODEL } from './dream-models.mjs';
 import { INPUT_CHARS, WINDOW, boundDirectory, readMessages, safeText, transcripts } from './dream-transcripts.mjs';
 
 async function binding(root) {
@@ -70,79 +69,88 @@ function page(state, after = '') {
     if (items.length && bytes + size > 40_000) break;
     bytes += size; items.push(item);
   }
-  return { scanId: state.scanId, coverage: state.coverage, groups: items, pendingGroups: groups.length, next: start + items.length < groups.length ? items.at(-1).id : null };
+  return { scanId: state.scanId, nextBatchId: Object.keys(state.batches ?? {})[0] ?? null, coverage: state.coverage, groups: items, pendingGroups: groups.length, next: start + items.length < groups.length ? items.at(-1).id : null };
 }
 
+// Keep only source references in the private journal. The parent host delegates
+// the bounded text returned by batch; submit verifies it against the live source.
 async function scan(options, state, persist) {
-  const { now, since, config, projectId, runModel, recheck, home, codexHome, claudeHome } = options;
-  const eligibility = { preBindingMessages: 0, unprocessedMessages: 0 };
-  const failures = [], sessions = new Set(), unavailable = new Set(), bindings = new Map();
+  const { now, since, host, config, home, codexHome, claudeHome } = options;
+  const coverage = { since: new Date(since).toISOString(), through: new Date(now).toISOString(), host,
+    sessions: 0, preBindingMessages: 0, unprocessedMessages: 0, analyzedMessages: 0, reusedMessages: 0, failures: [] };
+  const bindings = new Map(), sessions = new Set();
   const known = new Set([...Object.keys(state.seen), ...Object.values(state.pending).flatMap(g => g.messages.map(m => m.id))]);
-  let analyzedMessages = 0, reusedMessages = 0;
-  async function processBatch(source, session, messages) {
-    if (!messages.length) return;
-    if (unavailable.has(source)) { eligibility.unprocessedMessages += messages.length; return; }
-    const dates = new Map();
-    for (const m of messages) dates.set(m.cwd, Math.min(m.timestamp, dates.get(m.cwd) ?? Infinity));
-    const origins = Array.from(dates, ([cwd, first]) => ({ cwd, first }));
-    async function checkOrigins() {
-      await recheck();
-      for (const { cwd, first } of origins) {
-        const current = await boundDirectory(cwd, config);
-        if (!current || first < current.since) throw Object.assign(Error('binding_changed'), { code: 'binding_changed' });
-      }
+  const batches = {};
+  for await (const file of transcripts({ home, codexHome, claudeHome, failures: coverage.failures })) {
+    let ids = [], chars = 0;
+    function queue() {
+      if (!ids.length) return;
+      batches[hash([file.source, file.session, ids])] = { ...file, ids };
+      coverage.unprocessedMessages += ids.length;
+      ids = []; chars = 0;
     }
-    await checkOrigins();
-    let output, items;
-    try { output = await runModel(source, messages); }
-    catch {
-      // No receipt for failed/unattempted messages. Back off an unavailable
-      // provider without blocking another host's history.
-      unavailable.add(source);
-      eligibility.unprocessedMessages += messages.length;
-      failures.push({ source, session, reason: 'provider_unavailable' });
-      return;
-    }
-    try { items = findings(output, messages); }
-    catch {
-      eligibility.unprocessedMessages += messages.length;
-      failures.push({ source, session, reason: 'unverified_model_output' });
-      return;
-    }
-    await checkOrigins();
-    const refs = messages.map(({ id, timestamp }) => ({ id, timestamp }));
-    if (items.length) {
-      const id = hash([projectId, source, session, refs]);
-      state.pending[id] = { id, session, source, origins, messages: refs, findings: items };
-    } else {
-      for (const m of refs) state.seen[m.id] = m.timestamp;
-    }
-    await persist();
-    for (const m of refs) known.add(m.id);
-    analyzedMessages += messages.length;
-  }
-  for await (const f of transcripts({ home, codexHome, claudeHome, failures })) {
-    let messages = [], chars = 0;
     try {
-      for await (const msg of readMessages(f.path, f.source, f.session, config, since, now, bindings, eligibility)) {
-        sessions.add(f.source + '/' + f.session);
-        if (known.has(msg.id)) { reusedMessages++; continue; }
-        if (messages.length && chars + msg.text.length + 300 > INPUT_CHARS) {
-          await processBatch(f.source, f.session, messages);
-          messages = []; chars = 0;
-        }
-        messages.push(msg);
-        chars += msg.text.length + 300;
+      for await (const message of readMessages(file.path, file.source, file.session, config, since, now, bindings, coverage)) {
+        sessions.add(file.source + '/' + file.session);
+        if (known.has(message.id)) { coverage.reusedMessages++; continue; }
+        known.add(message.id);
+        if (chars + message.text.length + 300 > INPUT_CHARS) queue();
+        ids.push(message.id);
+        chars += message.text.length + 300;
       }
-      await processBatch(f.source, f.session, messages);
-    } catch (error) {
-      if (error.code === 'binding_changed' || error.code === 'cannot_save_review') throw error;
-      const identified = sessions.has(f.source + '/' + f.session);
-      failures.push({ source: f.source, ...(identified ? { session: f.session } : {}), reason: 'unreadable_session' });
+    } catch {
+      coverage.failures.push({ source: file.source, reason: 'unreadable_session' });
     }
+    queue();
   }
-  state.scanId = randomUUID();
-  state.coverage = { since: new Date(since).toISOString(), through: new Date(now).toISOString(), sessions: sessions.size, ...eligibility, analyzedMessages, reusedMessages, failures, models: DREAM_MODEL };
+  coverage.sessions = sessions.size;
+  Object.assign(state, { scanId: randomUUID(), batches, batchReceipts: {}, coverage });
+  await persist();
+  return page(state);
+}
+
+async function readBatch(batch, config, coverage, now) {
+  const since = Math.max(Date.parse(coverage.since), now - WINDOW);
+  const wanted = new Set(batch.ids), messages = [];
+  for await (const m of readMessages(batch.path, batch.source, batch.session, config, since,
+    Date.parse(coverage.through), new Map(), { preBindingMessages: 0 })) {
+    if (wanted.has(m.id)) messages.push(m);
+    if (messages.length === wanted.size) break;
+  }
+  if (messages.length !== batch.ids.length || messages.some((m, i) => m.id !== batch.ids[i])) throw Error('batch_changed');
+  return messages;
+}
+
+async function handleBatch(action, input, state, config, now, persist) {
+  const { batchId } = input;
+  if (typeof batchId !== 'string' || !/^[a-f0-9]{64}$/.test(batchId)) throw Error('invalid_batch');
+  const signature = action === 'batch' ? null : hash([action, input.findings ?? null, input.reason ?? null]);
+  if (signature && state.batchReceipts?.[batchId] === signature) return page(state);
+  const batch = state.batches?.[batchId];
+  if (!batch) throw Error('unknown_batch');
+  if (action === 'defer') {
+    if (!['subagent_unavailable', 'unverified_model_output', 'batch_changed'].includes(input.reason)) throw Error('invalid_reason');
+    state.coverage.failures.push({ source: batch.source, session: batch.session, reason: input.reason });
+  } else {
+    const messages = await readBatch(batch, config, state.coverage, now);
+    if (action === 'batch') return { scanId: state.scanId, batchId, source: batch.source, host: state.coverage.host,
+      messages: messages.map(({ id, role, timestamp, text }) => ({ id, role, timestamp, text })) };
+    const items = findings(input, messages);
+    if (items.length) {
+      const refs = messages.map(({ id, timestamp }) => ({ id, timestamp }));
+      const dates = new Map();
+      for (const m of messages) dates.set(m.cwd, Math.min(m.timestamp, dates.get(m.cwd) ?? Infinity));
+      const origins = Array.from(dates, ([cwd, first]) => ({ cwd, first }));
+      const id = hash([input.projectId, batch.source, batch.session, refs]);
+      state.pending[id] = { id, source: batch.source, session: batch.session, origins, messages: refs, findings: items };
+    } else {
+      for (const m of messages) state.seen[m.id] = m.timestamp;
+    }
+    state.coverage.analyzedMessages += messages.length;
+    state.coverage.unprocessedMessages -= messages.length;
+  }
+  delete state.batches[batchId];
+  state.batchReceipts[batchId] = signature;
   await persist();
   return page(state);
 }
@@ -182,6 +190,7 @@ export async function dreamSessions(action, directory, input, options = {}) {
       catch { throw Object.assign(Error('cannot_save_review'), { code: 'cannot_save_review' }); }
     };
     if (action === 'scan') {
+      if (!['codex', 'claude'].includes(input.host)) throw Error('invalid_host');
       if (state.initialSince === undefined) {
         // Older journals may already contain unacknowledged or failed ranges.
         // Preserve their effective lower bound instead of moving it to a newer server run.
@@ -191,9 +200,10 @@ export async function dreamSessions(action, directory, input, options = {}) {
       }
       if (!Number.isSafeInteger(state.initialSince) || state.initialSince > now) throw Error('invalid_initial_since');
       const since = Math.max(state.initialSince, now - WINDOW);
-      return scan({ config, home, projectId: input.projectId, recheck: check, now, since, runModel: options.analyze ?? analyze, codexHome: options.codexHome ?? process.env.CODEX_HOME, claudeHome: options.claudeHome ?? process.env.CLAUDE_CONFIG_DIR }, state, persist);
+      return scan({ config, home, host: input.host, now, since, codexHome: options.codexHome ?? process.env.CODEX_HOME, claudeHome: options.claudeHome ?? process.env.CLAUDE_CONFIG_DIR }, state, persist);
     }
     if (!state.scanId || input.scanId !== state.scanId) throw Error('stale_scan');
+    if (['batch', 'submit', 'defer'].includes(action)) return handleBatch(action, input, state, config, now, persist);
     if (action === 'page') return page(state, input.after);
     if (action !== 'ack' || !Array.isArray(input.groups) || !input.groups.length || input.groups.length > 100) throw Error('invalid_ack');
     for (const id of input.groups) {

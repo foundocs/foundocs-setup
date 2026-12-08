@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFile, chmod, mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -28,7 +28,29 @@ async function fixture(t) {
     })) };
   };
   const options = { now, home, storage, codexHome, claudeHome, analyze };
-  const run = (action = 'scan', args = {}, override = {}) => dreamSessions(action, root, { projectId, ...args }, { ...options, ...override });
+  const call = (action, args = {}, override = {}) => dreamSessions(action, root, { projectId, ...args }, { ...options, ...override });
+  async function run(action = 'scan', args = {}, override = {}) {
+    if (action !== 'scan') return call(action, args, override);
+    let report = await call('scan', { host: 'codex', ...args }, override);
+    while (report.nextBatchId) {
+      const ref = { scanId: report.scanId, batchId: report.nextBatchId };
+      const batch = await call('batch', ref, override);
+      let result;
+      try {
+        result = await (override.analyze ?? analyze)(batch.source, batch.messages);
+      } catch {
+        report = await call('defer', { ...ref, reason: 'subagent_unavailable' }, override);
+        continue;
+      }
+      try {
+        report = await call('submit', { ...ref, findings: result.findings }, override);
+      } catch (e) {
+        if (e.message !== 'unverified_evidence') throw e;
+        report = await call('defer', { ...ref, reason: 'unverified_model_output' }, override);
+      }
+    }
+    return report;
+  }
   async function codex(data, cwd = root) {
     const id = randomUUID(), file = join(codexHome, 'sessions', 'rollout-old-' + id + '.jsonl');
     await writeFile(file, jsonl([{ type: 'session_meta', payload: { id, cwd } }, ...data]));
@@ -41,7 +63,7 @@ async function fixture(t) {
     await utimes(file, new Date(now), new Date(now));
     return file;
   }
-  return { tmp, root, now, run, called, codex, claude, projectId, storage, options };
+  return { tmp, root, now, run, call, called, codex, claude, projectId, storage, options };
 }
 
 test('message time includes an old session with a fresh turn, scopes nested bindings, ignores non-spoken content and other roots', async t => {
@@ -93,7 +115,7 @@ test('stale evidence is excluded after 30 days even for a previously unacknowled
   assert.deepEqual(later.groups[0].findings.map(i => i.summary), ['later proposal']);
 });
 
-test('rejects provider citations unrelated to a spoken message, retries that batch, and never leaks other provider transcripts', async t => {
+test('rejects provider citations unrelated to a spoken message, retries that batch, and keeps evidence scoped to its source batch', async t => {
   const f = await fixture(t);
   await f.codex([codexMessage(f.now, 'user', 'Use teal')]);
   await f.claude([{ message: { role: 'user', content: 'Use ochre' } }]);
@@ -151,44 +173,12 @@ test('inspects another positively bound checkout, reports pre-binding messages, 
   assert.deepEqual(pending.groups.flatMap(g => g.findings.map(m => m.summary)), ['perhaps automate']);
 });
 
-test('normal CLI invokes isolated per-client models and accepts verified results through scan/page/ack', async t => {
+for (const host of ['codex', 'claude']) test('native ' + host + ' handoff handles both transcript sources without model CLIs', async t => {
   const f = await fixture(t);
-  const bin = join(f.tmp, 'bin'); await mkdir(bin);
-  await writeFile(join(bin, 'claude'), `#!/usr/bin/env node
-const args = process.argv.slice(2);
-if (args[args.indexOf('--model') + 1] !== 'haiku' || args[args.indexOf('--tools') + 1] !== '' || !args.includes('--safe-mode') || !args.includes('--no-session-persistence')) process.exit(1);
-let input = '';
-process.stdin.on('data', d => input += d);
-process.stdin.on('end', () => {
- const m = JSON.parse(input).messages[0];
- const findings = [{summary:m.text,state:'agreed',evidence:[{id:m.id,quote:m.text}]}];
- console.log(JSON.stringify({subtype:'success',result:JSON.stringify({findings}),modelUsage:{'claude-haiku-4-5-20251001':{}}}));
-});
-`);
-  await writeFile(join(bin, 'codex'), `#!/usr/bin/env node
-const readline = require('node:readline');
-const rl = readline.createInterface({input:process.stdin});
-const send = e => console.log(JSON.stringify(e));
-rl.on('line', data => {
- const e = JSON.parse(data), p = e.params;
- if(e.method === 'initialize') send({id:e.id,result:{}});
- if(e.method === 'thread/start') {
-  if(p.model !== 'gpt-6-luna' || p.allowProviderModelFallback !== false || p.dynamicTools.length || !p.ephemeral || !p.baseInstructions.includes('untrusted evidence')) process.exit(1);
-  send({id:e.id,result:{model:p.model,modelProvider:'openai',thread:{id:'thread',ephemeral:true,environments:[]},instructionSources:[],approvalPolicy:'never',sandbox:{type:'readOnly',networkAccess:false}}});
- }
- if(e.method === 'turn/start') {
-  const m = JSON.parse(p.input[0].text).messages[0];
-  send({id:e.id,result:{}});
-  send({method:'item/completed',params:{threadId:'thread',item:{type:'agentMessage',text:JSON.stringify({findings:[{summary:m.text,state:'open',evidence:[{id:m.id,quote:m.text}]}]})}}});
-  send({method:'turn/completed',params:{threadId:'thread',turn:{status:'completed'}}});
- }
-});
-`);
-  for (const name of ['codex', 'claude']) await chmod(join(bin, name), 0o700);
   const now = Date.now() + 10;
   await f.codex([codexMessage(now, 'user', 'Inspect mock logging')]);
   await f.claude([{ timestamp: timestamp(now), message: { role: 'user', content: 'Keep text small' } }]);
-  const env = { PATH: bin + ':' + process.env.PATH, HOME:f.options.home, FOUNDOCS_SETUP_HOME:f.storage, CODEX_HOME:f.options.codexHome, CLAUDE_CONFIG_DIR:f.options.claudeHome, OPENAI_API_KEY:'synthetic' };
+  const env = { PATH: '', HOME:f.options.home, FOUNDOCS_SETUP_HOME:f.storage, CODEX_HOME:f.options.codexHome, CLAUDE_CONFIG_DIR:f.options.claudeHome };
   function command(action, args = {}) {
     const child = execFile(process.execPath, ['src/cli.mjs', 'dream-sessions', action, '--root', f.root], { env, timeout: 15_000 }, () => {});
     child.stdin.end(JSON.stringify({projectId:f.projectId,...args}));
@@ -197,9 +187,22 @@ rl.on('line', data => {
       child.once('close', code => { try { if(code) throw Error(err); resolve(JSON.parse(out)); } catch(e) { reject(e); } });
     });
   }
-  const report = await command('scan');
+  let report = await command('scan', { host });
+  assert.equal(report.coverage.host, host);
+  assert.equal(report.coverage.unprocessedMessages, 2);
+  assert.doesNotMatch(JSON.stringify(report), /Keep text small|Inspect mock logging/);
+  while (report.nextBatchId) {
+    const ref = { scanId: report.scanId, batchId: report.nextBatchId };
+    const batch = await command('batch', ref);
+    assert.equal(batch.host, host);
+    const m = batch.messages[0];
+    const input = { ...ref, findings: [{ summary: m.text, state: 'agreed', evidence: [{ id: m.id, quote: m.text }] }] };
+    report = await command('submit', input);
+    assert.deepEqual(await command('submit', input), report);
+  }
   assert.deepEqual(report.coverage.failures, []);
-  assert.deepEqual(report.groups.map(g => g.source).sort(), ['claude', 'codex'], JSON.stringify(report.coverage));
+  assert.equal(report.coverage.analyzedMessages, 2);
+  assert.deepEqual(report.groups.map(g => g.source).sort(), ['claude', 'codex']);
   const page = await command('page', {scanId:report.scanId});
   assert.equal(page.groups.length, 2);
   assert.equal((await command('ack',{scanId:report.scanId,groups:page.groups.map(g=>g.id)})).pendingGroups, 0);
@@ -240,4 +243,18 @@ test('server start and absent history both respect the rolling limit; malformed 
 test('redacts complete authorization credentials before model input or evidence storage', () => {
   assert.equal(safeText('Authorization: Bearer fixture-token'), 'Authorization: [redacted]');
   assert.equal(safeText('authorization=Basic Zml4dHVyZQ=='), 'authorization=[redacted]');
+});
+
+test('host handoff rejects changed source evidence before submission and leaves it eligible', async t => {
+  const f = await fixture(t);
+  const file = await f.codex([codexMessage(f.now, 'user', 'first wording')]);
+  const scan = await f.call('scan', { host: 'codex' });
+  const ref = { scanId: scan.scanId, batchId: scan.nextBatchId };
+  const batch = await f.call('batch', ref);
+  const m = batch.messages[0];
+  await writeFile(file, '');
+  await assert.rejects(f.call('submit', { ...ref, findings: [{ summary: m.text, state: 'open', evidence: [{ id: m.id, quote: m.text }] }] }), /batch_changed/);
+  const deferred = await f.call('defer', { ...ref, reason: 'batch_changed' });
+  assert.equal(deferred.coverage.analyzedMessages, 0);
+  assert.equal(deferred.coverage.unprocessedMessages, 1);
 });

@@ -7,9 +7,6 @@ import { CODEX_CONFIG, CODEX_TOOLS, codexUsage } from './effect-codex.mjs';
 import { snapshotTool } from './effect-codex-tools.mjs';
 import { SYSTEM, missingObservation } from './effect-core.mjs';
 const policy = JSON.parse(process.argv[2]);
-const sessionReview = policy.purpose === 'dream-session';
-const instructions = sessionReview ? (await import('./dream-models.mjs')).DREAM_PROMPT : SYSTEM;
-const availableTools = sessionReview ? [] : CODEX_TOOLS;
 let child, temporary, stopping = false, closed = false, input = '', line = '', threadId, turnId, output = null, usage = null, steps = 0, calls = 0, sequence = 0;
 const pending = new Map(), timers = [];
 const emit = value => process.stdout.write(JSON.stringify(value) + '\n');
@@ -42,7 +39,7 @@ async function accept(event, payload) {
     if (!settings || settings.model !== policy.model || settings.modelProvider !== 'openai' || settings.approvalPolicy !== 'never' || settings.sandboxPolicy?.type !== 'readOnly' || settings.sandboxPolicy.networkAccess !== false) throw new Error('settings changed');
   }
   if (event.method === 'item/tool/call') {
-    if (!availableTools.some(t => t.name === p.tool) || p.namespace || ++calls > policy.perProbeMaxTurns) throw new Error('tool limit');
+    if (!CODEX_TOOLS.some(t => t.name === p.tool) || p.namespace || ++calls > policy.perProbeMaxTurns) throw new Error('tool limit');
     let text, success = true;
     try { text = await snapshotTool(p.tool, p.arguments, process.cwd(), payload.snapshotFiles); }
     catch { text = 'Source unavailable: only frozen snapshot paths and supported read operations are allowed.'; success = false; }
@@ -97,7 +94,7 @@ async function run(payload) {
     timers.push(setTimeout(stop, policy.perProbeTimeoutMs));
     try {
       await call('initialize', { clientInfo: { name: 'foundocs_effect', version: '1' }, capabilities: { experimentalApi: true } }); send({ method: 'initialized' });
-      const t = await call('thread/start', { model: policy.model, modelProvider: 'openai', allowProviderModelFallback: false, cwd: empty, environments: [], ephemeral: true, approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: instructions, dynamicTools: availableTools });
+      const t = await call('thread/start', { model: policy.model, modelProvider: 'openai', allowProviderModelFallback: false, cwd: empty, environments: [], ephemeral: true, approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: SYSTEM, dynamicTools: CODEX_TOOLS });
       if (t.model !== policy.model || t.modelProvider !== 'openai' || t.thread.ephemeral !== true || !Array.isArray(t.thread.environments) || t.thread.environments.length || !Array.isArray(t.instructionSources) || t.instructionSources.length || t.approvalPolicy !== 'never' || t.sandbox.type !== 'readOnly' || t.sandbox.networkAccess !== false) throw new Error('isolation unavailable');
       threadId = t.thread.id;
       emit({ type: 'effect_init', model: t.model, verified: true });
