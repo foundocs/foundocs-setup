@@ -75,8 +75,20 @@ export function episodeHookCommand(client, projectId) {
   return helperCommand(['node', '-e', code]);
 }
 
+async function missingProjectGuide(root) {
+  const path = join(root, 'FOUNDOCS.md');
+  try {
+    if (!(await lstat(path)).isFile()) fail('preflight', 'FOUNDOCS.md must be a regular file.', { path });
+    return [];
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const after = await readFile(new URL('../templates/FOUNDOCS.md', import.meta.url), 'utf8');
+  return [{ path, before: null, after, mode: 0o644 }];
+}
+
 export function instructions(client) {
-  if (!client) return '## Foundocs\n\nRead foundocs.json beside this governing AGENTS.md, validate its UUID project_id and pass it to every Foundocs call. If that exact configuration is missing or invalid, stop and ask; never search for a replacement. Run update-skills before document or knowledge work to install the Foundocs procedures.';
+  if (!client) return '## Foundocs\n\nBefore using Foundocs, read the team rules in FOUNDOCS.md beside this AGENTS.md. Read foundocs.json beside this governing AGENTS.md, validate its UUID project_id and pass it to every Foundocs call. If that exact configuration is missing or invalid, stop and ask; never search for a replacement. Run update-skills before document or knowledge work to install the Foundocs procedures.';
   return `## Foundocs\n\n${knowledgePolicy(client)}`;
 }
 
@@ -468,6 +480,7 @@ export async function plan(root, input, credentialPath, helperPath, { oldFormat 
       return after;
     });
   }
+  entries.push(...await missingProjectGuide(root));
   const instructionText = oldFormat ? legacyInstructions(instructions(includeSkills ? input.client : undefined)) : instructions(includeSkills ? input.client : undefined);
   await add('AGENTS.md', text => markedBlock(text ?? '', instructionText, oldFormat));
   if (input.client === 'claude') await add('CLAUDE.md', text => markedBlock(text ?? '', claudeInstructions(configName), oldFormat));
@@ -677,7 +690,7 @@ export async function planBoundSkills(root, client, directory, assets) {
   const path = join(root, client === 'codex' ? 'AGENTS.md' : 'CLAUDE.md');
   const before = await textFile(path);
   const after = markedBlock(before ?? '', instructions(client));
-  const entries = [...skills.entries, { path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
+  const entries = [...skills.entries, ...await missingProjectGuide(root), { path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
   return async () => {
     await stageSkills(skills);
     await applyProjectChanges(root, directory, entries);
@@ -703,7 +716,7 @@ async function skillInstructionEntries(root, manifest, oldFormat) {
   const policy = instructions(manifest.client);
   const targets = [['AGENTS.md', oldFormat ? legacyInstructions(policy) : policy]];
   if (manifest.client === 'claude') targets.push(['CLAUDE.md', claudeInstructions(configName)]);
-  const entries = [];
+  const entries = await missingProjectGuide(root);
   for (const [name, content] of targets) {
     const path = join(root, name); await safeParent(root, path);
     await writableParent(path);
@@ -888,7 +901,7 @@ export async function install(rootPath, rawInput, options = {}) {
       fail('configuration', 'Configuration write failed. The credential was saved; rerun install with the same input, or run rollback to undo unchanged setup edits.', { attemptId: saved.attemptId });
     }
     const diagnostic = await (options.diagnose ?? diagnose)(manifest, credentialPath, options);
-    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic, skills: skillsInstalled() };
+    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic, skills: skillsInstalled(), ...(previousManifest ? {} : { next: 'After verifying the host connection, offer Foundocs 첫 가져오기 with the foundocs-initial-import skill to preview project documents and knowledge.' }) };
   });
 }
 

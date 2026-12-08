@@ -18,6 +18,7 @@ export function knowledgePolicy(client) {
 export function skillAssets(client) {
   const prefix = skillDirectory(client).slice(0, -SKILL_NAME.length);
   return [
+    { name: 'foundocs-initial-import/SKILL.md' },
     ...['SKILL.md', 'references/capture.md'].map(name => ({ name: `foundocs-capture-episode/${name}` })),
     ...SKILL_FILES.map(name => ({ name: `${SKILL_NAME}/${name}` })),
     ...['SKILL.md', 'references/configuration.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/episode-checkpoint.mjs'].map(name => ({ name: `foundocs/${name}` })),

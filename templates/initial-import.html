@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>첫 가져오기 · Foundocs</title>
+<style>
+:root{font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18352e;background:#f5f7f4}
+*{box-sizing:border-box}body{max-width:1160px;margin:auto;padding:36px 28px}header{border-bottom:1px solid #bac9c0;padding-bottom:20px}
+header strong{font-size:15px;color:#396658}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-.045em;line-height:1.1;margin:14px 0}
+#project{font:13px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;color:#50675e}
+nav{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:20px 0}
+main{display:grid;grid-template-columns:minmax(250px,2fr) minmax(0,3fr);gap:16px;align-items:start}
+section,article{border:1px solid #cbd7ce;border-radius:12px;background:white;padding:20px;min-width:0}
+h2{font-size:18px;margin:0 0 12px}button{font:inherit;cursor:pointer;color:inherit}
+.primary{background:#165944;color:white;font-weight:650;border:0;border-radius:7px;padding:10px 18px}
+button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #27856b;outline-offset:2px}
+summary{cursor:pointer;padding:3px 0;font-weight:600}details{margin:4px 0}.children{border-left:1px solid #d4dfd7;margin-left:8px;padding-left:12px}
+.row{display:flex;align-items:baseline;gap:5px;padding:3px 0;min-width:0;overflow-wrap:anywhere}
+input{accent-color:#165944;width:16px;height:16px;cursor:pointer;vertical-align:middle;margin:0 6px 0 0}
+.file{background:none;border:0;padding:3px 5px;text-align:left;overflow-wrap:anywhere;border-radius:4px}
+.file[aria-pressed=true]{background:#e2f1e9;color:#094d36}.badge{font-size:12px;color:#5c695f}
+#path,#source{font-size:13px;color:#53695e;overflow-wrap:anywhere}#path{font-family:ui-monospace,monospace}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,monospace;background:#f5f8f5;border-radius:7px;padding:14px;max-height:58vh;overflow:auto}
+#message{color:#8a321d}#message:empty{display:none}@media(max-width:720px){body{padding:20px 14px}main{grid-template-columns:1fr}nav{flex-wrap:wrap}section,article{padding:14px}}
+</style>
+<header><strong>Foundocs</strong><h1>첫 가져오기</h1><div id="project"></div></header>
+<nav aria-label="가져오기 승인"><span id="count" role="status"></span><button id="approve" class="primary" disabled>선택한 문서 가져오기</button></nav>
+<p id="message" role="alert"></p>
+<main><section><h2>저장할 위치</h2><div id="tree"></div></section>
+<article aria-label="문서 미리보기"><div id="path"></div><h2 id="title">문서 미리보기</h2><p id="source"></p><p id="tldr"></p><small id="tags"></small><pre id="body">목록에서 문서를 선택하세요.</pre></article></main>
+<script type="module">
+const el = id => document.getElementById(id);
+const element = (tag, cls, label) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (label) node.textContent = label;
+  return node;
+};
+const controls = [], files = [];
+let state, pending = false, active = -1;
+const counts = (items, outcome) => items.filter(item => item.outcome === outcome).length;
+async function api(route, data) {
+  const response = await fetch(route, data ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)} : {});
+  if (!response.ok) throw new Error(response.status === 409 ? '다른 창에서 선택이나 승인 상태가 바뀌었습니다. 현재 목록을 확인해 주세요.' : '요청을 처리할 수 없습니다. 미리보기가 실행 중인지 확인해 주세요.');
+  return response.json();
+}
+function paint() {
+  const selected = state.items.filter(item => item.selected), failed = counts(selected,'failed');
+  el('count').textContent = state.phase === 'review'
+    ? selected.length + '개 선택 · ' + (state.items.length - selected.length) + '개 제외'
+    : (state.phase === 'finished' ? '가져오기 종료' : '가져오는 중') + ' · 등록 ' + counts(selected,'created') + ' · 경로 중복 ' + counts(selected,'skipped') + ' · 실패 ' + failed + ' · 제외 ' + (state.items.length - selected.length);
+  const btn = el('approve');
+  btn.textContent = state.phase === 'finished' && failed ? '실패한 ' + failed + '개 다시 시도' : '선택한 ' + selected.length + '개 가져오기';
+  btn.hidden = state.phase === 'finished' && !failed;
+  btn.disabled = pending || !selected.length || state.phase === 'uploading';
+  for (const {input, indices} of controls) {
+    const n = indices.reduce((sum,i) => sum + Number(state.items[i].selected),0);
+    input.checked = n === indices.length;
+    input.indeterminate = n > 0 && n < indices.length;
+    input.disabled = pending || state.phase !== 'review';
+  }
+  for (const [i,{button,badge}] of files.entries()) {
+    const item = state.items[i];
+    button.setAttribute('aria-pressed', String(i === active));
+    badge.textContent = !item.selected ? '제외' : ({created:'등록',skipped:'경로 중복',failed:'실패 · ' + item.code})[item.outcome] ?? '';
+  }
+}
+async function act(route, payload = {}) {
+  if (pending) return;
+  pending = true; paint(); el('message').textContent = '';
+  try { state = await api(route, {revision:state.revision,...payload}); }
+  catch (err) { el('message').textContent = err.message; try { state = await api('state'); } catch {} }
+  finally { pending = false; paint(); }
+}
+async function show(i) {
+  active = i; paint();
+  const item = state.items[i];
+  el('path').textContent = item.path; el('title').textContent = item.title; el('source').textContent = '출처 · ' + item.source;
+  el('body').textContent = '불러오는 중…'; el('tldr').textContent = ''; el('tags').textContent = '';
+  try {
+    const doc = await api('document/' + i);
+    if (active !== i) return;
+    el('tldr').textContent = doc.tldr; el('body').textContent = doc.bodyMarkdown;
+    el('tags').textContent = doc.tags.map(tag => '#' + tag).join(' ');
+  } catch (err) { if (active === i) el('body').textContent = err.message; }
+}
+function check(path, indices) {
+  const input = element('input'); input.type = 'checkbox';
+  input.setAttribute('aria-label', path + ' 포함');
+  input.onclick = e => e.stopPropagation();
+  input.onchange = () => act('select', {path,selected:input.checked});
+  controls.push({input,indices}); return input;
+}
+function buildTree() {
+  const root = {dirs:new Map(),docs:[],indices:[]};
+  state.items.forEach((item,i) => {
+    const parts = item.path.split('/'), filename = parts.pop();
+    let folder = root;
+    for (const name of parts) {
+      if (!folder.dirs.has(name)) folder.dirs.set(name,{dirs:new Map(),docs:[],indices:[]});
+      folder = folder.dirs.get(name); folder.indices.push(i);
+    }
+    folder.docs.push({filename,i});
+  });
+  function draw(folder, container, base) {
+    for (const [name,child] of [...folder.dirs].sort(([a],[b]) => a.localeCompare(b))) {
+      const path = base + name, branch = element('details'), summary = element('summary'), group = element('div','children');
+      branch.open = true; summary.append(check(path,child.indices), document.createTextNode(name));
+      branch.append(summary,group); container.append(branch); draw(child,group,path + '/');
+    }
+    for (const {filename,i} of folder.docs.sort((a,b) => a.filename.localeCompare(b.filename))) {
+      const row = element('div','row'), button = element('button','file',filename), badge = element('span','badge');
+      button.onclick = () => show(i); files[i] = {button,badge};
+      row.append(check(state.items[i].path,[i]),button,badge); container.append(row);
+    }
+  }
+  draw(root, el('tree'), '');
+}
+el('approve').onclick = () => act(state.phase === 'finished' ? 'retry' : 'approve');
+try {
+  state = await api('state'); el('project').textContent = '대상 프로젝트 · ' + state.projectId;
+  buildTree(); await show(0);
+  async function refresh() {
+    const before = state;
+    if (!pending && !document.hidden) {
+      try { const next = await api('state'); if (!pending && state === before) { state = next; paint(); } }
+      catch { el('message').textContent = '미리보기 연결이 끊겼습니다.'; }
+    }
+    setTimeout(refresh, state.phase === 'uploading' ? 600 : 2500);
+  }
+  setTimeout(refresh,1000);
+} catch (err) { el('message').textContent = err.message; }
+</script>
+</html>
