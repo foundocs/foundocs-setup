@@ -1,6 +1,6 @@
 # Automatic runtime and skill updates
 
-Setup and `update` (`update-skills` is a compatibility alias) install a SessionStart hook for the selected client. It runs the installed `scripts/session-start.mjs` with Node and `--root` set to the governing AGENTS.md directory. Startup, resume, clear and fork perform a fresh public registry lookup and automatically install a newer stable release with `npx --yes @foundocs/foundocs-setup@VERSION update --root ABSOLUTE_ROOT`. VERSION is the exact validated numeric release, never a mutable tag in an automatic update. No per-update consent prompt is needed.
+Setup and `update` (`update-skills` is a compatibility alias) install a SessionStart hook for Codex and Claude Code. Gemini CLI uses the manual update command below. It runs the installed `scripts/session-start.mjs` with Node and `--root` set to the governing AGENTS.md directory. Startup, resume, clear and fork perform a fresh public registry lookup and automatically install a newer stable release with `npx --yes @foundocs/foundocs-setup@VERSION update --root ABSOLUTE_ROOT`. VERSION is the exact validated numeric release, never a mutable tag in an automatic update. No per-update consent prompt is needed.
 
 The hook is in `.codex/hooks.json` or `.claude/settings.json`. Existing installations need one manual update to acquire it:
 

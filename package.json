@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.5.8",
+  "version": "0.6.0",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Upload project-local Excalidraw files and embed diagrams in Foundocs documents with Markdown image references or fenced scene JSON."
+    "summary": "Connect Gemini CLI to Foundocs through project or global setup."
   },
   "type": "module",
   "bin": {
