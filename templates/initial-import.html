@@ -2,7 +2,7 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>첫 가져오기 · Foundocs</title>
+<title>Foundocs 초기 동기화</title>
 <style>
 :root{font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#18352e;background:#f5f7f4}
 *{box-sizing:border-box}body{max-width:1160px;margin:auto;padding:36px 28px}header{border-bottom:1px solid #bac9c0;padding-bottom:20px}
@@ -23,8 +23,8 @@ input{accent-color:#165944;width:16px;height:16px;cursor:pointer;vertical-align:
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,monospace;background:#f5f8f5;border-radius:7px;padding:14px;max-height:58vh;overflow:auto}
 #message{color:#8a321d}#message:empty{display:none}@media(max-width:720px){body{padding:20px 14px}main{grid-template-columns:1fr}nav{flex-wrap:wrap}section,article{padding:14px}}
 </style>
-<header><strong>Foundocs</strong><h1>첫 가져오기</h1><div id="project"></div></header>
-<nav aria-label="가져오기 승인"><span id="count" role="status"></span><button id="approve" class="primary" disabled>선택한 문서 가져오기</button></nav>
+<header><strong>Foundocs</strong><h1>초기 동기화</h1><div id="project"></div></header>
+<nav aria-label="초기 동기화 승인"><span id="count" role="status"></span><button id="approve" class="primary" disabled>선택한 문서 동기화</button></nav>
 <p id="message" role="alert"></p>
 <main><section><h2>저장할 위치</h2><div id="tree"></div></section>
 <article aria-label="문서 미리보기"><div id="path"></div><h2 id="title">문서 미리보기</h2><p id="source"></p><p id="tldr"></p><small id="tags"></small><pre id="body">목록에서 문서를 선택하세요.</pre></article></main>
@@ -48,9 +48,9 @@ function paint() {
   const selected = state.items.filter(item => item.selected), failed = counts(selected,'failed');
   el('count').textContent = state.phase === 'review'
     ? selected.length + '개 선택 · ' + (state.items.length - selected.length) + '개 제외'
-    : (state.phase === 'finished' ? '가져오기 종료' : '가져오는 중') + ' · 등록 ' + counts(selected,'created') + ' · 경로 중복 ' + counts(selected,'skipped') + ' · 실패 ' + failed + ' · 제외 ' + (state.items.length - selected.length);
+    : (state.phase === 'finished' ? '초기 동기화 종료' : '동기화 중') + ' · 등록 ' + counts(selected,'created') + ' · 경로 중복 ' + counts(selected,'skipped') + ' · 실패 ' + failed + ' · 제외 ' + (state.items.length - selected.length);
   const btn = el('approve');
-  btn.textContent = state.phase === 'finished' && failed ? '실패한 ' + failed + '개 다시 시도' : '선택한 ' + selected.length + '개 가져오기';
+  btn.textContent = state.phase === 'finished' && failed ? '실패한 ' + failed + '개 다시 시도' : '선택한 ' + selected.length + '개 동기화';
   btn.hidden = state.phase === 'finished' && !failed;
   btn.disabled = pending || !selected.length || state.phase === 'uploading';
   for (const {input, indices} of controls) {

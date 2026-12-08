@@ -1,8 +1,8 @@
 # Foundocs setup
 
-## First project import
+## Initial project sync
 
-After connecting a project, ask “Foundocs 첫 가져오기 해줘” to preview existing documents and knowledge supported by the repository. The local review shows destination folders, sources and the Markdown that will be uploaded. Uncheck individual files or entire folders, then approve in the browser or in chat. Both use the same selection. Existing destinations are skipped, and failed documents can be retried together.
+After connecting a project, ask “Foundocs 초기 동기화 해줘” to preview existing documents and knowledge supported by the repository. The local review shows destination folders, sources and the Markdown that will be uploaded. Uncheck individual files or entire folders, then approve in the browser or in chat. Both use the same selection. Existing destinations are skipped, and failed documents can be retried together.
 
 ## Discussion capture and Dreaming
 

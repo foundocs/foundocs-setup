@@ -1,9 +1,9 @@
 ---
 name: foundocs-initial-import
-description: Prepare Foundocs 첫 가져오기 when first connecting a project or when asked to import its existing documentation and project knowledge. Preview the destination tree, accept exclusions, and bulk-create the selection after one web or chat approval.
+description: Prepare Foundocs 초기 동기화 when first connecting a project or when asked to import its existing documentation and project knowledge. Preview the destination tree, accept exclusions, and bulk-create the selection after one web or chat approval.
 ---
 
-# Foundocs 첫 가져오기
+# Foundocs 초기 동기화
 
 Use the governing [Foundocs configuration](../foundocs/references/configuration.md) and the user's project instructions. After a first connection, offer the import. A request to prepare or import starts a local review. Keep this workflow separate from recurring synchronization.
 
