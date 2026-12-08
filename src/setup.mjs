@@ -93,7 +93,7 @@ export function instructions(client) {
 }
 
 function claudeInstructions(configName) {
-  return `Read and follow @AGENTS.md in this directory before using Foundocs. Use its document tree and knowledge capture guidance. The governing configuration is the ${configName} beside that AGENTS.md.`;
+  return `Read and follow @AGENTS.md in this directory before using Foundocs. Read the adjacent FOUNDOCS.md for this project’s guidelines. The governing configuration is the ${configName} beside that AGENTS.md.`;
 }
 
 export function markedBlock(existing, content, oldFormat = false) {

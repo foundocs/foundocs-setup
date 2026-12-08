@@ -73,11 +73,15 @@ for (const client of ['codex', 'claude']) {
   test(`${client}: install and update seed missing team rules and preserve existing bytes`, async t => {
     const f = await fixture(t, client);
     const path = join(f.root, 'FOUNDOCS.md');
-    const template = '# Foundocs\n\n## 읽을 때\n\n## 기록할 때\n';
+    const template = '# Foundocs\n\n<!-- Enter the guidelines to follow when using Foundocs in this project. -->\n';
     await install(f.root, f.input, f.options);
     assert.equal(await readFile(path, 'utf8'), template);
     assert.match(await readFile(join(f.root, 'AGENTS.md'), 'utf8'), /FOUNDOCS\.md/);
-    if (client === 'claude') assert.match(await readFile(join(f.root, 'CLAUDE.md'), 'utf8'), /@AGENTS\.md/);
+    if (client === 'claude') {
+      const instructions = await readFile(join(f.root, 'CLAUDE.md'), 'utf8');
+      assert.match(instructions, /@AGENTS\.md/);
+      assert.match(instructions, /FOUNDOCS\.md/);
+    }
     await rm(path);
     await updateInstallation(f.root, offlineOptions(f));
     assert.equal(await readFile(path, 'utf8'), template);

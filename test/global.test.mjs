@@ -112,7 +112,7 @@ for (const client of ['codex', 'claude']) {
     assert.ok(guidance.startsWith('# App instructions\n'));
     assert.match(guidance, /FOUNDOCS\.md/);
     const teamGuide = join(f.root, 'FOUNDOCS.md');
-    assert.equal(await readFile(teamGuide, 'utf8'), '# Foundocs\n\n## 읽을 때\n\n## 기록할 때\n');
+    assert.equal(await readFile(teamGuide, 'utf8'), '# Foundocs\n\n<!-- Enter the guidelines to follow when using Foundocs in this project. -->\n');
     await writeFile(teamGuide, 'Our own rules\r\n');
     assert.match(guidance, /At implementation start/);
     assert.match(guidance, /Before the completion reply.*missing decisions, learnings and the delivery episode/);

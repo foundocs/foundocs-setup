@@ -1,5 +1,3 @@
 # Foundocs
 
-## 읽을 때
-
-## 기록할 때
+<!-- Enter the guidelines to follow when using Foundocs in this project. -->
