@@ -922,7 +922,7 @@ export async function install(rootPath, rawInput, options = {}) {
       fail('configuration', 'Configuration write failed. The credential was saved; rerun install with the same input, or run rollback to undo unchanged setup edits.', { attemptId: saved.attemptId });
     }
     const diagnostic = await (options.diagnose ?? diagnose)(manifest, credentialPath, options);
-    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic, skills: skillsInstalled(client), ...(previousManifest ? {} : { next: 'After verifying the host connection, offer Foundocs 초기 동기화 with the foundocs-initial-import skill to preview project documents and knowledge.' }) };
+    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic, skills: skillsInstalled(manifest.client), ...(previousManifest ? {} : { next: 'After verifying this new host connection, follow the foundocs-initial-import skill and run its read-only initial-import offer check. Ask the returned question only when offer is true. If the user already requested a sync, prepare the review directly.' }) };
   });
 }
 

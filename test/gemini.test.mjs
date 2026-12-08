@@ -21,7 +21,9 @@ test('Gemini installs beside existing project settings, retries, detects conflic
   let exchanges = 0;
   const options = { storageDir: join(base, 'private'), probeClient: async () => ({}), diagnose: async () => ({}),
     fetch: async () => { exchanges++; return Response.json({ value: 'test-installation-key', projectId, workspaceId }); } };
-  await install(root, input, options);
+  const first = await install(root, input, options);
+  assert.match(first.skills.next, /Gemini CLI/);
+  assert.match(first.next, /initial-import offer/);
   const installed = await readFile(path, 'utf8');
   const config = JSON.parse(installed);
   assert.deepEqual(config.mcpServers.other, { command: 'other' });
@@ -30,7 +32,9 @@ test('Gemini installs beside existing project settings, retries, detects conflic
   assert.equal(config.mcpServers.foundocs.args.at(-1), projectId);
   assert.match(await readFile(join(root, 'GEMINI.md'), 'utf8'), /^Existing instructions[\s\S]+@\.\/AGENTS\.md/);
   assert.match(await readFile(join(root, 'AGENTS.md'), 'utf8'), /\.gemini\/skills\/foundocs\/SKILL.md/);
-  assert.deepEqual((await install(root, input, options)).changedFiles, []);
+  const repeated = await install(root, input, options);
+  assert.deepEqual(repeated.changedFiles, []);
+  assert.equal(repeated.next, undefined);
   assert.equal((await doctor(root, options)).status, 'configured');
   assert.deepEqual((await updateInstallation(root, options)).changedFiles, []);
   config.mcpServers.foundocs.httpUrl = 'https://other.example.test/mcp';

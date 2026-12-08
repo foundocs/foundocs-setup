@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { readFile, realpath } from 'node:fs/promises';
+import { lstat, opendir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { execFile } from 'node:child_process';
+import { parseArgs, promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { SetupError } from './setup.mjs';
@@ -45,7 +46,7 @@ function candidateRows(draft, binding) {
   });
 }
 
-async function connectWriter(root, binding, clientName, storage) {
+async function connectImportClient(root, binding, clientName, storage) {
   const argv = binding.workspace_id
     ? ['mcp-global', '--client', clientName, '--workspace', binding.workspace_id, ...(storage ? ['--storage', storage] : [])]
     : ['mcp', '--project-id', binding.project_id];
@@ -54,6 +55,13 @@ async function connectWriter(root, binding, clientName, storage) {
     const env = { ...process.env, ...(storage ? { FOUNDOCS_SETUP_HOME: storage } : {}) };
     await client.connect(new StdioClientTransport({ command: process.execPath, cwd: root, env, stderr: 'ignore',
       args: [fileURLToPath(new URL('./cli.mjs', import.meta.url)), ...argv] }));
+    return client;
+  } catch (error) { await client.close().catch(() => {}); throw error; }
+}
+
+async function connectWriter(root, binding, clientName, storage) {
+  const client = await connectImportClient(root, binding, clientName, storage);
+  try {
     const { tools } = await client.listTools();
     const tool = tools.find(tool => tool.name === 'create_doc');
     if (!tool) fail('This binding has no create_doc tool.');
@@ -73,6 +81,57 @@ async function connectWriter(root, binding, clientName, storage) {
       close: () => client.close(),
     };
   } catch (error) { await client.close().catch(() => {}); throw error; }
+}
+
+const offerQuestion = '문서 초기 동기화를 하시겠어요? 초기 동기화를 하면 이 프로젝트에 있는 문서 및 파악 할 수 있는 정보를 Foundocs에 업로드합니다.';
+const setupFiles = new Set(['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'FOUNDOCS.md', 'foundocs.json', 'steerdocs.json']);
+const excludedFolders = new Set(['node_modules', 'vendor', 'venv', 'build', 'dist', 'coverage', 'target', '__pycache__']);
+const ignoredName = name => name.startsWith('.') || excludedFolders.has(name);
+const projectFile = path => !setupFiles.has(path) && !/^(?:LICENSE|LICENCE|COPYING)(?:\.|$)/i.test(path) &&
+  !path.split('/').some(ignoredName);
+
+async function existingProject(root) {
+  // A repository may already contain ignored build output, even immediately after setup.
+  const git = await lstat(join(root, '.git')).catch(() => null);
+  if (git) {
+    const { stdout } = await promisify(execFile)('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+      { cwd: root, maxBuffer: 32 * 1024 * 1024 });
+    for (const path of stdout.split('\0')) {
+      if (!path || !projectFile(path)) continue;
+      const info = await lstat(join(root, path)).catch(() => null);
+      if (info?.isFile() && info.size) return true;
+    }
+    return false;
+  }
+  async function visit(directory, prefix) {
+    for await (const entry of await opendir(directory)) {
+      if (ignoredName(entry.name)) continue;
+      const path = join(directory, entry.name);
+      const relative = prefix + entry.name;
+      if (entry.isFile() && projectFile(relative) && (await lstat(path)).size) return true;
+      if (entry.isDirectory() && await visit(path, relative + '/')) return true;
+    }
+    return false;
+  }
+  return visit(root, '');
+}
+
+async function syncOffer(root, binding, clientName, storage) {
+  if (!uuid.test(binding.project_id) || !await existingProject(root)) return { offer: false };
+  const client = await connectImportClient(root, binding, clientName, storage);
+  try {
+    const { tools } = await client.listTools();
+    const schema = tools.find(tool => tool.name === 'search_docs')?.inputSchema.properties;
+    if (!schema?.scope || !schema.memoryStatus || !schema.view) return { offer: false };
+    const result = await client.callTool({ name: 'search_docs', arguments: {
+      project_id: binding.project_id, scope: 'project', view: 'preview', memoryStatus: 'all', limit: 1,
+    } });
+    const body = result.structuredContent ?? JSON.parse(result.content.find(part => part.type === 'text')?.text ?? '{}');
+    const page = body.data;
+    const empty = !result.isError && body.ok === true && Array.isArray(page?.items) &&
+      page.items.length === 0 && page.nextCursor === null;
+    return empty ? { offer: true, question: offerQuestion } : { offer: false };
+  } finally { await client.close(); }
 }
 
 export async function openReview({ draft, binding, writer }) {
@@ -165,11 +224,16 @@ export async function openReview({ draft, binding, writer }) {
 
 export async function initialImport([action, ...args]) {
   const { values } = parseArgs({ args, options: { root: { type: 'string' }, client: { type: 'string' }, storage: { type: 'string' }, url: { type: 'string' }, exclude: { type: 'string', multiple: true } } });
-  if (action === 'review') {
+  if (action === 'review' || action === 'offer') {
     if (!isAbsolute(values.root ?? '') || !['codex', 'claude', 'gemini'].includes(values.client)) fail('Supply --root ABSOLUTE_PATH and --client codex, claude or gemini.');
     const root = await realpath(values.root);
     const readBinding = async () => JSON.parse(await readFile(join(root, 'foundocs.json'), 'utf8'));
     const binding = await readBinding();
+    if (action === 'offer') {
+      const result = await syncOffer(root, binding, values.client, values.storage);
+      process.stdout.write(JSON.stringify(result) + '\n');
+      return;
+    }
     const draft = await readJson(process.stdin, 64 * 1024 * 1024);
     const review = await openReview({ draft, binding, writer: async () => {
       const current = await readBinding();

@@ -5,7 +5,13 @@ description: Prepare Foundocs 초기 동기화 when first connecting a project o
 
 # Foundocs 초기 동기화
 
-Use the governing [Foundocs configuration](../foundocs/references/configuration.md) and the user's project instructions. After a first connection, offer the import. A request to prepare or import starts a local review. Keep this workflow separate from recurring synchronization.
+Use the governing [Foundocs configuration](../foundocs/references/configuration.md) and the user's project instructions. After a newly verified connection, use the one-time offer check below. A request to prepare or import starts a local review. Keep this workflow separate from recurring synchronization.
+
+## After connecting a project
+
+Run the matching setup CLI's `initial-import offer --root ABSOLUTE_PROJECT_ROOT --client CLIENT` with the installation's storage setting. Run this only for a new binding, before creating onboarding documents. It checks for pre-existing local material and looks for any active or archived document in the bound project. For `offer:true`, ask the returned Korean question verbatim. On `offer:false`, an unavailable check, a repeated link or an ordinary chat, finish without an unsolicited prompt.
+
+Wait for an answer. An affirmative response starts document preparation and the HTML review; only subsequent approval of the displayed selection starts uploads. A decline or no response ends the offer. An explicit request to sync can always start the review directly.
 
 ## Prepare the documents
 
