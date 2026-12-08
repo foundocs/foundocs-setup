@@ -89,12 +89,12 @@ test('resumes the same creation after remote success and leaves unrelated config
   assert.equal(await readFile(join(f.root, 'foundocs.json'), 'utf8'), 'invalid');
 });
 
-for (const client of ['codex', 'claude']) {
+for (const client of ['codex', 'claude', 'gemini']) {
   test(`${client}: linked project exposes capture skills for a local app handoff without a PR`, async t => {
     const f = await fixture(t, client);
     const ws = await f.register('Workspace');
-    const prefix = client === 'codex' ? '.agents' : '.claude';
-    const instructions = join(f.root, client === 'codex' ? 'AGENTS.md' : 'CLAUDE.md');
+    const prefix = client === 'codex' ? '.agents' : `.${client}`;
+    const instructions = join(f.root, { codex: 'AGENTS.md', claude: 'CLAUDE.md', gemini: 'GEMINI.md' }[client]);
     const skills = join(f.root, prefix, 'skills');
     await assert.rejects(readFile(join(skills, 'foundocs/SKILL.md')), { code: 'ENOENT' });
     await writeFile(instructions, '# App instructions\n');
@@ -124,7 +124,7 @@ for (const client of ['codex', 'claude']) {
     assert.match(selection, /project_id/);
     await link();
     assert.equal(await readFile(instructions, 'utf8'), guidance);
-    await assert.rejects(readFile(join(f.root, client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json')), { code: 'ENOENT' });
+    await assert.rejects(readFile(join(f.root, client === 'codex' ? '.codex/hooks.json' : `.${client}/settings.json`)), { code: 'ENOENT' });
 
     const descriptor = join(skills, 'foundocs-capture-episode/SKILL.md');
     await writeFile(descriptor, 'User-edited skill');

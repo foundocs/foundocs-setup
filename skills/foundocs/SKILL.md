@@ -7,7 +7,7 @@ description: Use when starting ordinary implementation in a connected project an
 
 Before any Foundocs MCP call, read [configuration and authentication](references/configuration.md) and follow its exact project selection contract. Use the governing project's configuration, including when working in a nested directory. Stop all calls on missing or invalid configuration or inaccessible projects; never guess a replacement.
 
-Project-scoped setup installs a SessionStart hook that checks for and installs newer stable MCP runtimes and skills together automatically. See [the update guide](references/updates.md) for manual updates, host trust and conflict recovery. Do not repeat the hook from the agent loop; failed updates never block normal work.
+Gemini CLI uses the manual update command in the update guide. Codex and Claude Code project-scoped setup installs a SessionStart hook that checks for and installs newer stable MCP runtimes and skills together automatically. See [the update guide](references/updates.md) for manual updates, host trust and conflict recovery. Do not repeat the hook from the agent loop; failed updates never block normal work.
 
 In a bound project, capture a project discussion in its topic document under `docs/` when the topic closes, even if it ends with open questions. When the user starts implementation, update the feature document with the chosen scope and reasons in the same turn. Record each closed discussion once as a one- or two-sentence [episode](../foundocs-capture-episode/SKILL.md). If project relevance or sharing intent is unclear, name the proposed record and ask before saving. Follow the [document authorization policy](references/documents.md#document-authorization) for scope, opt-outs and other documents.
 
