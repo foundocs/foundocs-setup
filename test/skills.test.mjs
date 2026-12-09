@@ -142,6 +142,8 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);
     const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/SKILL.md'), 'utf8');
+    assert.match(discoverySkill, /get_rules_index/);
+    assert.match(discoverySkill, /fill_rule_directory_description/);
     assert.match(discoverySkill, /recently beneficial retrievals/);
     assert.match(discoverySkill, /Never conclude that a document does not exist/);
     assert.match(discoverySkill, /unsupported-view validation error/);
@@ -189,6 +191,8 @@ for (const client of ['codex', 'claude']) for (const historical of [false, true]
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);
     const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/SKILL.md'), 'utf8');
+    assert.match(discoverySkill, /get_rules_index/);
+    assert.match(discoverySkill, /fill_rule_directory_description/);
     assert.match(discoverySkill, /recently beneficial retrievals/);
     assert.match(discoverySkill, /Never conclude that a document does not exist/);
     assert.match(discoverySkill, /unsupported-view validation error/);

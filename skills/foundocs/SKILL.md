@@ -39,6 +39,12 @@ Whenever information retrieved from Foundocs helps the current task, explicitly 
 
 Keep the announcement brief and specific. A tool call or retrieval evaluation alone does not count as telling the user. Group related findings into one update; do not announce each read or repeat the same discovery. Only claim a useful discovery when the retrieved information actually helped.
 
+## Project rules for the current task
+
+When available, use `get_rules_index` at task start. Reuse the project’s folder list in the same chat until it changes. Read each page of short folder descriptions, then request only plausible folders by their returned `directory` (including `.` for root files). Follow their cursors, select by title, TL;DR and tags, and read applicable originals before proceeding. Use `get_docs` for several, composing paths from `docs/knowledge/rules/`, the directory (omit `.`) and the returned file. If nothing applies, continue. This index covers the current project; use normal discovery for other scopes or older servers.
+
+A null description marks an undescribed group. Inspect its metadata if the group may apply or its name is ambiguous. When the entries establish its purpose and write access is available, call `fill_rule_directory_description` with one short “when to consult” sentence in the project’s language. Reuse the returned description. Leave unrelated groups for later; avoid reading bodies solely to write descriptions.
+
 ## Session discovery index
 
 After resolving the project, call `get_project_context` with `project_id` and `view: "index"` once on the first use of that project in each session. Reuse an index already read in the session; read a new one after switching projects, and refresh when changes make it stale. This is agent guidance, not a guaranteed session-start hook.
