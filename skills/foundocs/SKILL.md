@@ -5,6 +5,8 @@ description: Use before carrying out a requested project task (including impleme
 
 # Foundocs
 
+In Gemini CLI or Antigravity with the Gemini installer, run Foundocs tools from the shell. Read the installed version from the adjacent release.json. Use `npx --yes @foundocs/foundocs-setup@VERSION tools --root ABSOLUTE_ROOT` for the available names and `tools --root ABSOLUTE_ROOT --name TOOL` for its schema. Use the same package with `call --root ABSOLUTE_ROOT --name TOOL` and pass the JSON arguments on stdin. Pass the exact project_id from foundocs.json. These commands implement every tool reference below and in the capture skills. For custom private storage append the existing --storage argument.
+
 Before any Foundocs MCP call, read [configuration and authentication](references/configuration.md) and follow its exact project selection contract. Use the governing project's configuration, including when working in a nested directory. Stop all calls on missing or invalid configuration or inaccessible projects; never guess a replacement.
 
 On first Foundocs use in each chat, call the local `check_session_update` tool if advertised alongside the first needed Foundocs lookup. Use the host's conversation UUID when available. Otherwise generate one fresh UUID for this chat and retain it in conversation context, including summaries. Reuse it after reconnects and project switches. Forked or new chats use their own UUID. Only for `update_available`, show both version numbers and ask “지금 업데이트 / 이번 세션 건너뛰기” in the user's language. Apply [the offered exact version](references/updates.md) only after explicit acceptance. Continue the original task on a skip, no answer, check failure or any other result. Offer at most once in this conversation.

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 export const SKILL_NAME = 'foundocs-capture-knowledge';
 export const SKILL_FILES = ['SKILL.md', 'references/writing-guide.md'];
 
-export const clientSkillRoots = { codex: '.agents', claude: '.claude', gemini: '.gemini' };
+export const clientSkillRoots = { codex: '.agents', claude: '.claude', gemini: '.agents' };
 
 export function skillDirectory(client) {
   if (!Object.hasOwn(clientSkillRoots, client)) throw new Error('Unsupported skill client');

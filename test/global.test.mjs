@@ -93,7 +93,7 @@ for (const client of ['codex', 'claude', 'gemini']) {
   test(`${client}: linked project exposes capture skills for a local app handoff without a PR`, async t => {
     const f = await fixture(t, client);
     const ws = await f.register('Workspace');
-    const prefix = client === 'codex' ? '.agents' : `.${client}`;
+    const prefix = client === 'claude' ? '.claude' : '.agents';
     const instructions = join(f.root, { codex: 'AGENTS.md', claude: 'CLAUDE.md', gemini: 'GEMINI.md' }[client]);
     const skills = join(f.root, prefix, 'skills');
     await assert.rejects(readFile(join(skills, 'foundocs/SKILL.md')), { code: 'ENOENT' });

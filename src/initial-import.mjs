@@ -2,11 +2,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { lstat, opendir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, isAbsolute } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
-import { Client } from '@modelcontextprotocol/client';
-import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { connectProjectClient } from './project-tools.mjs';
 import { SetupError } from './setup.mjs';
 
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
@@ -46,21 +44,8 @@ function candidateRows(draft, binding) {
   });
 }
 
-async function connectImportClient(root, binding, clientName, storage) {
-  const argv = binding.workspace_id
-    ? ['mcp-global', '--client', clientName, '--workspace', binding.workspace_id, ...(storage ? ['--storage', storage] : [])]
-    : ['mcp', '--project-id', binding.project_id];
-  const client = new Client({ name: 'foundocs-initial-import', version: '1' });
-  try {
-    const env = { ...process.env, ...(storage ? { FOUNDOCS_SETUP_HOME: storage } : {}) };
-    await client.connect(new StdioClientTransport({ command: process.execPath, cwd: root, env, stderr: 'ignore',
-      args: [fileURLToPath(new URL('./cli.mjs', import.meta.url)), ...argv] }));
-    return client;
-  } catch (error) { await client.close().catch(() => {}); throw error; }
-}
-
 async function connectWriter(root, binding, clientName, storage) {
-  const client = await connectImportClient(root, binding, clientName, storage);
+  const client = await connectProjectClient(root, binding, clientName, storage);
   try {
     const { tools } = await client.listTools();
     const tool = tools.find(tool => tool.name === 'create_doc');
@@ -118,7 +103,7 @@ async function existingProject(root) {
 
 async function syncOffer(root, binding, clientName, storage) {
   if (!uuid.test(binding.project_id) || !await existingProject(root)) return { offer: false };
-  const client = await connectImportClient(root, binding, clientName, storage);
+  const client = await connectProjectClient(root, binding, clientName, storage);
   try {
     const { tools } = await client.listTools();
     const schema = tools.find(tool => tool.name === 'search_docs')?.inputSchema.properties;

@@ -202,22 +202,12 @@ async function run(client, args, options = {}) {
 }
 
 export async function probeClient(client) {
+  if (client === 'gemini') return { client, helper: 'tool_cli', platform: process.platform };
   const version = (await run(client, ['--version'])).stdout.trim();
   if (client === 'codex') {
     const { stdout } = await run('codex', ['-c', `mcp_servers.foundocs_setup_probe.command=${JSON.stringify(process.execPath)}`, '-c', 'mcp_servers.foundocs_setup_probe.args=["--version"]', 'mcp', 'get', 'foundocs_setup_probe', '--json']);
     let config; try { config = JSON.parse(stdout); } catch { fail('preflight', 'Codex MCP configuration inspection failed.'); }
     if (config.transport?.type !== 'stdio' || config.transport.command !== process.execPath || config.transport.args?.[0] !== '--version') fail('preflight', 'This Codex version does not support the local MCP authentication adapter. Update Codex first.');
-  } else if (client === 'gemini') {
-    const directory = await mkdtemp(join(tmpdir(), 'foundocs-gemini-probe-'));
-    try {
-      await run('gemini', ['mcp', 'add', '--scope', 'project', 'foundocs_setup_probe', 'node', '--', '--version'], {
-        // Only the empty, disposable probe directory is trusted for this command.
-        cwd: directory, env: { ...process.env, GEMINI_CLI_HOME: join(directory, 'home'), GEMINI_CLI_TRUST_WORKSPACE: 'true' },
-      });
-      const path = join(directory, '.gemini/settings.json');
-      const probe = parseJson(await readFile(path, 'utf8'), path).mcpServers?.foundocs_setup_probe;
-      if (probe?.command !== 'node' || !sameConfig(probe.args, ['--version'])) fail('preflight', 'Gemini CLI did not preserve the project stdio MCP configuration.');
-    } finally { await rm(directory, { recursive: true, force: true }); }
   } else {
     const directory = await mkdtemp(join(tmpdir(), 'foundocs-client-probe-'));
     const options = { cwd: directory, env: { ...process.env, CLAUDE_CONFIG_DIR: join(directory, 'home') } };
@@ -372,6 +362,7 @@ function replaceTransport(text, oldName, newName, desired, path) {
 
 export async function migrate(rootPath, options = {}) {
   const { root, directory, manifest } = await loadInstallation(rootPath, options);
+  if (manifest.client === 'gemini') return updateInstallation(root, options);
   await checkGitRoot(root);
   return withLock(directory, async () => {
     if (await installedFormat(root, manifest)) fail('preflight', 'First rerun install to migrate the historical project configuration.');
@@ -390,6 +381,7 @@ export async function migrate(rootPath, options = {}) {
 // Targeted runtime-only upgrade; the public update command also refreshes skills.
 export async function upgradeRuntime(rootPath, options = {}) {
   const { root, directory, manifest } = await loadInstallation(rootPath, options);
+  if (manifest.client === 'gemini') return updateInstallation(root, options);
   await checkGitRoot(root);
   return withLock(directory, async () => {
     if (await installedFormat(root, manifest)) fail('preflight', 'Migrate the historical project configuration first.');
@@ -449,7 +441,7 @@ export async function plan(root, input, credentialPath, helperPath, { oldFormat 
     }
     return historical ?? json({ project_id: input.projectId });
   });
-  if (input.client !== 'codex') {
+  if (input.client === 'claude') {
     await add(clientConfigName(input.client), (text, path) => {
       const config = text === null ? {} : parseJson(text, path);
       if (config.mcpServers !== undefined && !plainObject(config.mcpServers)) fail('preflight', 'mcpServers must be an object.', { path });
@@ -463,7 +455,6 @@ export async function plan(root, input, credentialPath, helperPath, { oldFormat 
       const desired = portableTransport(input.projectId, pinned ?? input.runtimeVersion ?? PACKAGE_VERSION, input.client);
       if (existing !== undefined) {
         if (pinned && existingName === serverName) return text;
-        if (input.client === 'gemini') fail('preflight', 'Conflicting Gemini MCP configuration.', { path });
         if (pinned ? !owned : (!ownedTransport || !sameConfig(oldTransportOf(existing, 'claude'), ownedTransport) || unsafeLegacyOverrides(existing, 'claude'))) fail('preflight', 'An existing Foundocs MCP server is not a verified installer-owned transport. Preserve it and resolve the conflict before retrying.', { path });
         const { type, url, headersHelper, ...custom } = existing;
         config.mcpServers[serverName] = { ...custom, ...desired };
@@ -471,7 +462,7 @@ export async function plan(root, input, credentialPath, helperPath, { oldFormat 
       } else config.mcpServers[serverName] = desired;
       return json(config);
     });
-  } else {
+  } else if (input.client === 'codex') {
     await add('.codex/config.toml', (text, path) => {
       let config;
       try { config = text === null ? {} : parseToml(text); } catch { fail('preflight', 'Malformed TOML; existing content was preserved.', { path }); }
@@ -547,7 +538,7 @@ export async function diagnose(saved, credentialPath, options = {}) {
     if (result.isError || content.ok !== true) throw new Error('Context unavailable');
     const project = content.data?.project;
     if (!project || project.id !== saved.projectId) throw new Error('Context project mismatch');
-    return { status: 'diagnostic_passed', protocol: client.getServerVersion() ? 'MCP initialize, tools/list, tools/call' : 'MCP', projectId: saved.projectId, toolCount: list.tools.length, hostVerification: 'required', next: 'Trust this project in the selected client, reconnect/restart MCP, then invoke get_project_context with this project_id. Only a successful host tool call confirms host connection.' };
+    return { status: 'diagnostic_passed', protocol: client.getServerVersion() ? 'MCP initialize, tools/list, tools/call' : 'MCP', projectId: saved.projectId, toolCount: list.tools.length, hostVerification: 'required', next: saved.client === 'gemini' ? skillsInstalled('gemini').next : 'Trust this project in the selected client, reconnect/restart MCP, then invoke get_project_context with this project_id. Only a successful host tool call confirms host connection.' };
   } catch { fail('diagnostic', 'MCP diagnostic failed. Check endpoint access, key revocation and project access, then rerun doctor. Setup does not prove the host client is connected.', { projectId: saved.projectId, attemptId: saved.attemptId }); }
   finally { if (client) await client.close().catch(() => {}); }
 }
@@ -586,6 +577,20 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
   if (state.version !== 1 || state.root !== root || !plainObject(state.files)) fail('preflight', 'Invalid skill installation metadata. Existing assets were preserved.');
   const entries = [], pending = { ...state, files: { ...state.files } }, complete = { ...state, files: { ...state.files } };
   const prefix = clientSkillRoots[client];
+  if (client === 'gemini') {
+    // Old releases installed under .gemini. Retire only files with a matching receipt.
+    for (const [name, receipt] of Object.entries(state.files)) {
+      if (!assets.some(asset => asset.name.replace(/^\.agents\//, '.gemini/') === name)) continue;
+      const path = join(root, name);
+      await safeParent(root, path);
+      const before = await textFile(path);
+      if (before !== null) {
+        if (![receipt.installedHash, receipt.pendingHash].includes(digest(before))) fail('preflight', 'An installed Gemini skill has local edits. Reconcile it before updating.', { path });
+        entries.push({ path, before, after: null, mode: (await lstat(path)).mode & 0o777 });
+      }
+      delete complete.files[name];
+    }
+  }
   for (const name of ['references/effect-measurement.md', 'scripts/session-start.mjs']) {
     const retiredName = `${prefix}/skills/foundocs/${name}`;
     const retired = state.files[retiredName];
@@ -718,7 +723,7 @@ export async function planBoundSkills(root, client, directory, assets) {
 }
 
 function skillsInstalled(client) {
-  if (client === 'gemini') return { status: 'installed', hostVerification: 'required', next: 'Reopen the trusted project in Gemini CLI. Verify Foundocs with /mcp and the project skills with /skills list. Run the installer update command for future upgrades.' };
+  if (client === 'gemini') return { status: 'installed', hostVerification: 'required', next: 'Open the project in Gemini CLI or Antigravity. Follow the installed foundocs skill to call get_project_context using the tool CLI.' };
   return { status: 'installed', hostVerification: 'required', next: 'Review and trust the UserPromptSubmit and Stop hooks in the host (Codex: /hooks). Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
 }
 
@@ -766,6 +771,16 @@ export async function updateInstallation(rootPath, options = {}) {
     }
     const skills = await skillPlan(root, manifest.client, directory, manifest.projectId);
     const skillEntries = [...await skillInstructionEntries(root, manifest, false), ...skills.entries];
+    if (manifest.client === 'gemini') {
+      if (manifest.runtimeVersion && newer(manifest.runtimeVersion, PACKAGE_VERSION)) fail('preflight', 'A newer runtime is already installed.');
+      await stageSkills(skills);
+      const changes = await applyProjectChanges(root, directory, skillEntries);
+      await finishSkills(skills);
+      await atomicWrite(join(directory, 'installation.json'), json({ ...manifest, runtimeVersion: PACKAGE_VERSION }));
+      return { ok: true, status: 'updated', root, version: PACKAGE_VERSION, credentialRetained: true,
+        changedFiles: changes.map(entry => entry.path), skills: skillsInstalled('gemini'),
+        runtime: { status: 'cli', version: PACKAGE_VERSION, reconnectRequired: false } };
+    }
     const path = join(root, clientConfigName(manifest.client));
     await safeParent(root, path);
     await writableParent(path);
@@ -910,8 +925,8 @@ export async function install(rootPath, rawInput, options = {}) {
     await atomicWrite(join(base, 'legacy-compat.mjs'), await readFile(COMPAT_SOURCE, 'utf8'));
     await atomicWrite(helperPath, await readFile(AUTH_SOURCE, 'utf8'));
     if (bridgeSource) await atomicWrite(join(base, 'bridge-v1.mjs'), bridgeSource);
-    const portable = clientServers(entries.find(entry => entry.path === join(root, clientConfigName(input.client))).after, input.client).foundocs;
-    const manifest = { version: 1, brandingVersion: 2, ...(portable ? { runtimeVersion: portableVersion(portable, input.projectId, input.client) } : {}), ...(ownedTransport ? { previousTransport: ownedTransport } : previousManifest?.previousTransport ? { previousTransport: previousManifest.previousTransport } : {}), root, client: input.client, projectId: input.projectId, workspaceId: input.workspaceId, attemptId: saved.attemptId, mcpUrl: input.mcpUrl, credentialPath, helperPath };
+    const portable = input.client !== 'gemini' && clientServers(entries.find(entry => entry.path === join(root, clientConfigName(input.client))).after, input.client).foundocs;
+    const manifest = { version: 1, brandingVersion: 2, ...(input.client === 'gemini' ? { runtimeVersion: PACKAGE_VERSION } : {}), ...(portable ? { runtimeVersion: portableVersion(portable, input.projectId, input.client) } : {}), ...(ownedTransport ? { previousTransport: ownedTransport } : previousManifest?.previousTransport ? { previousTransport: previousManifest.previousTransport } : {}), root, client: input.client, projectId: input.projectId, workspaceId: input.workspaceId, attemptId: saved.attemptId, mcpUrl: input.mcpUrl, credentialPath, helperPath };
     // Persist metadata before project writes so doctor and rollback survive interruption.
     await atomicWrite(manifestPath, json(manifest));
     await stageSkills(skills);
@@ -945,7 +960,10 @@ export async function doctor(rootPath, options = {}) {
   for (const path of runtimeFiles) if (await textFile(path) === null) fail('diagnostic', 'A durable authentication helper is missing. Rerun install to repair it.', { path });
   const oldFormat = await textFile(join(root, 'foundocs.json')) === null && await textFile(join(root, legacy.config)) !== null;
   const skills = await checkSkills(root, directory, manifest, oldFormat);
-  {
+  if (manifest.client === 'gemini') {
+    const { resolveRuntime } = await import('./runtime.mjs');
+    await resolveRuntime(manifest.projectId, { ...options, cwd: root });
+  } else {
     let servers;
     try { servers = clientServers(await textFile(join(root, clientConfigName(manifest.client))) ?? '{}', manifest.client); }
     catch { fail('diagnostic', 'MCP configuration is malformed or unsafe. Resolve the configuration conflict before retrying.'); }

@@ -39,6 +39,10 @@ function registryPath(dir, client) {
   return join(dir, client + '.json');
 }
 
+function workspaceAccess(client, id) {
+  return client === 'gemini' ? { transport: 'cli' } : { server: serverName(id) };
+}
+
 function selectWorkspace(registry, target) {
   const id = target ?? registry?.defaultId;
   const workspaces = registry?.workspaces ?? [];
@@ -93,7 +97,7 @@ async function prepareHost(input, dir) {
     codex: join(configHome, 'config.toml'),
     claude: join(process.env.CLAUDE_CONFIG_DIR ?? home, '.claude.json'),
   }[client];
-  const current = await textFile(configPath);
+  const current = client === 'gemini' ? null : await textFile(configPath);
   const parseHost = text => client === 'codex' ? parseToml(text ?? '') : JSON.parse(text ?? '{}');
   const entry = config => (client === 'codex' ? config.mcp_servers : config.mcpServers)?.[name];
   const expected = parseHost(current);
@@ -116,7 +120,7 @@ async function prepareHost(input, dir) {
       if (!updatedConfig) fail('Cannot safely update the MCP entry: ' + name);
     }
   }
-  await execute(client, ['--version'], { cwd: dir, timeout: 15000 });
+  if (client !== 'gemini') await execute(client, ['--version'], { cwd: dir, timeout: 15000 });
   const skillRoot = join(configHome, 'skills', 'foundocs-workspace');
   const guideRoot = join(dir, 'guides', version, client);
   const skillPath = join(skillRoot, 'SKILL.md');
@@ -131,6 +135,14 @@ async function prepareHost(input, dir) {
   const legacyHash = client === 'codex' ? 'caeed0744464166dd0772882e965fd9b9464c06d160ffa9f002e5385276f5f91' : 'cccf248e38dbea2d0328dc29c403ef2baba3816250a58894f64754c92f621083';
   if (before !== null && before !== bootstrap && digest(before) !== (await textFile(receipt))?.trim() &&
       digest(before.replace(storageArg, '{{STORAGE}}')) !== legacyHash) fail('Global workspace skill has local edits: ' + skillPath);
+  // Gemini CLI and Antigravity use different user-level discovery directories.
+  const antigravitySkill = join(configHome, 'config/skills/foundocs-workspace/SKILL.md');
+  let antigravityBefore;
+  if (client === 'gemini') {
+    await safeParent(dirname(configHome), antigravitySkill);
+    antigravityBefore = await textFile(antigravitySkill);
+    if (antigravityBefore !== null && antigravityBefore !== bootstrap && digest(antigravityBefore) !== (await textFile(receipt))?.trim()) fail('Global workspace skill has local edits: ' + antigravitySkill);
+  }
   const guides = [];
   const legacySkills = [];
   for (const asset of await workspaceSkills(client)) {
@@ -159,6 +171,11 @@ async function prepareHost(input, dir) {
       await mkdir(skillRoot, { recursive: true, mode: 0o700 });
       await atomicWrite(skillPath, bootstrap);
     }
+    if (client === 'gemini' && antigravityBefore !== bootstrap) {
+      if (await textFile(antigravitySkill) !== antigravityBefore) fail('Antigravity skill changed during installation.');
+      await mkdir(dirname(antigravitySkill), { recursive: true, mode: 0o700 });
+      await atomicWrite(antigravitySkill, bootstrap);
+    }
     await atomicWrite(receipt, digest(bootstrap) + '\n');
     for (const { path, content } of legacySkills) {
       if (await textFile(path) !== content) fail('Global skill changed during migration: ' + path);
@@ -168,10 +185,9 @@ async function prepareHost(input, dir) {
       if (await textFile(configPath) !== current) fail('Client configuration changed. Retry the update.');
       await atomicWrite(configPath, updatedConfig, (await lstat(configPath)).mode & 0o777);
     }
-    if (!configured) {
+    if (client !== 'gemini' && !configured) {
       if (await textFile(configPath) !== current) fail('Client configuration changed. Rerun the same installation.');
       const command = {
-        gemini: ['mcp', 'add', '--scope', 'user', name, 'npx', '--', ...args],
         codex: ['mcp', 'add', name, '--', 'npx', ...args],
         claude: ['mcp', 'add-json', '--scope', 'user', name, JSON.stringify({ type: 'stdio', command: 'npx', args })],
       }[client];
@@ -205,7 +221,7 @@ export async function installGlobal(input, options = {}) {
     }
     registry.workspaces = [...registry.workspaces.filter(item => item.id !== ws.id), ws];
     await atomicWrite(path, json(registry));
-    return { status: 'workspace_registered', workspace: catalog.workspace, server: serverName(ws.id), next: 'Reload the client, open your project folder and ask Foundocs to create or link its project.' };
+    return { status: 'workspace_registered', workspace: catalog.workspace, ...workspaceAccess(input.client, ws.id), next: 'Reload the client, open your project folder and ask Foundocs to create or link its project.' };
   });
 }
 
@@ -257,7 +273,7 @@ export async function bindProject(action, args, options = {}) {
           const installSkills = await prepareSkills();
           await installSkills();
         }
-        return { status: 'already_linked', workspace: catalog.workspace, project: current, server: serverName(ws.id) };
+        return { status: 'already_linked', workspace: catalog.workspace, project: current, ...workspaceAccess(args.client, ws.id) };
       }
       if (!binding.workspace_id) throw new SetupError('project_installation', 'This folder has a project-scoped installation. Confirm the switch before rolling back that installation and linking the new target.', {
         previous: { projectId: binding.project_id }, target: { workspace: catalog.workspace, project: project ?? { name } },
@@ -281,7 +297,7 @@ export async function bindProject(action, args, options = {}) {
     await atomicWrite(configPath, json({ ...binding, workspace_id: ws.id, project_id: project.id, session_history_since: new Date().toISOString() }), mode);
     await installSkills();
     if (pending) await unlink(journal);
-    return { status: 'linked', workspace: catalog.workspace, project: { id: project.id, name: project.name }, server: serverName(ws.id) };
+    return { status: 'linked', workspace: catalog.workspace, project: { id: project.id, name: project.name }, ...workspaceAccess(args.client, ws.id) };
   });
 }
 
@@ -317,7 +333,7 @@ export async function globalCommand(command, argv) {
   const path = registryPath(dir, values.client);
   await privateDirectory(dir);
   const registry = await readJson(path);
-  if (command === 'workspace' && action === 'list') return { defaultId: registry?.defaultId, workspaces: (registry?.workspaces ?? []).map(({ id, name }) => ({ id, name, server: serverName(id) })) };
+  if (command === 'workspace' && action === 'list') return { defaultId: registry?.defaultId, workspaces: (registry?.workspaces ?? []).map(({ id, name }) => ({ id, name, ...workspaceAccess(values.client, id) })) };
   if (command === 'workspace' && action === 'update') {
     return withLock(dir, async () => {
       const registered = (await readJson(path))?.workspaces ?? [];
