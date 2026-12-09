@@ -151,6 +151,7 @@ test('AC-26: both clients install the same English skill and references with res
     assert.match(discoverySkill, /status update alone does not trigger a lookup/);
     assert.match(discoverySkill, /get_project_context` when the task needs a broader overview/);
     assert.match(discoverySkill, /rootNextCursor/);
+    assert.match(discoverySkill, /Whenever you consult the rules index[^\n]+description is null/);
     assert.match(discoverySkill, /fill_rule_directory_descriptions/);
     assert.match(discoverySkill, /recently beneficial retrievals/);
     assert.match(discoverySkill, /Never conclude that a document does not exist/);
@@ -204,6 +205,7 @@ for (const client of ['codex', 'claude']) for (const historical of [false, true]
     assert.match(discoverySkill, /status update alone does not trigger a lookup/);
     assert.match(discoverySkill, /get_project_context` when the task needs a broader overview/);
     assert.match(discoverySkill, /rootNextCursor/);
+    assert.match(discoverySkill, /Whenever you consult the rules index[^\n]+description is null/);
     assert.match(discoverySkill, /fill_rule_directory_descriptions/);
     assert.match(discoverySkill, /recently beneficial retrievals/);
     assert.match(discoverySkill, /Never conclude that a document does not exist/);
