@@ -202,7 +202,7 @@ try {
         return await uploadLocalImage({ scene, root: binding?.root ?? root, args, endpoint: url, credential: () => readCredential(credentialPath, projectId, workspaceId) });
       }
       const defaults = { ...argumentDefaults?.get(name) };
-      if (args?.view !== 'index') delete defaults.includeRetrievalContext;
+      if (args?.view !== 'index' && args?.view !== 'index-v2') delete defaults.includeRetrievalContext;
       const params = Object.keys(defaults).length > 0 ? { ...request.params, arguments: { ...defaults, ...args } } : request.params;
       return await remote.callTool(params);
     }
