@@ -1,7 +1,7 @@
 - Before requested project work or Foundocs MCP calls, read [foundocs]({{FOUNDOCS_SKILL_PATH}}).
 - `semantic_search_docs` if enabled; `explore_docs` to refine weak results.
 - Capture project discussions at closure. Use `docs/<topic>/`, or `docs/` on explicit request. Update feature docs when work starts. Clarify uncertain sharing.
-- Before committing, update docs as needed; ask if unsure.
+- Before committing code, update docs; ask if unsure.
 - Save durable context, rules, confirmed decisions and verified reusable lessons (including corrections) under `docs/knowledge/{rules,decisions,learnings}/` via [foundocs-capture-knowledge]({{SKILL_PATH}}) in the same turn, without prompting.
 - Record each closed discussion in a brief [episode]({{EPISODE_SKILL_PATH}}). Group at delivery, including local handoff. Honor opt-out.
 - Before the completion reply, check for missing decisions, learnings and the delivery episode. Save only omissions.
