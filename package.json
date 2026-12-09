@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Use one Gemini CLI and Antigravity installer with shared project skills and command-line tools."
+    "summary": "Use semantic document search in enabled workspaces and cite current passages with fewer follow-up reads."
   },
   "type": "module",
   "bin": {

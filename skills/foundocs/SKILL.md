@@ -23,7 +23,9 @@ Inspect live tool schemas before use. Use explore_docs for paths and bodies, sea
 
 ## Answer project questions from documents
 
-When a project question needs document evidence, pass the question directly to `explore_docs` as `evidence "QUESTION" /docs`. The server selects up to three non-overlapping passages and returns their paths and line ranges. Use a relevant folder when known. Read the returned passages and answer when they support the answer.
+For a meaning-based question, use `semantic_search_docs` when the server advertises it and the workspace enables vector search. Cite sufficient returned passages with their paths and versions. Read a bounded range with `explore_docs` only when more context is needed. For a known path or exact symbol, go directly to `explore_docs`. If semantic search is disabled, unavailable, or inconclusive, use the evidence workflow below.
+
+For keyword-based document evidence, pass the question directly to `explore_docs` as `evidence "QUESTION" /docs`. The server selects up to three non-overlapping passages and returns their paths and line ranges. Use a relevant folder when known. Read the returned passages and answer when they support the answer.
 
 On `weak`, the calling agent chooses up to four short, distinct literal terms for the missing detail. Use `evidence --terms /docs "TERM 1" "TERM 2"` in the same scope and folder. Read auto-selected passages directly. When files compete, the result groups matches by file and line with their term numbers; use `sed` for the ranges that resolve the ambiguity. If no literal matches or the evidence remains insufficient, try a focused `rg` or say what is unknown. A bounded shortlist can omit relevant documents. On older servers that do not support the evidence command, use the existing `rg` and `sed` commands. Use the calling agent's model for any follow-up.
 
