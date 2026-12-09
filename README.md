@@ -148,6 +148,8 @@ The skills explain stable IDs, previous-path aliases, relative-link bases, move 
 
 ## Session discovery
 
+For project document questions, the installed Foundocs skill starts with `explore_docs` and the command `evidence "QUESTION" /docs`. If the result is weak, the calling agent supplies up to four literal terms with `evidence --terms /docs "TERM 1" "TERM 2"`. The server returns selected passages or groups matching lines for focused reads. Older servers support the original `rg` and `sed` workflow.
+
 The Foundocs skill reached through the managed bootstrap guides the agent to resolve the configured project and read `get_project_context({ project_id, view: "index" })` once on the first use of each project in a session. The compact index combines frequently retrieved, recently beneficial and recently updated documents and knowledge. It is a discovery shortcut: if an entry is absent or insufficient, the agent continues with metadata, path and body searches across active content. Index exposure does not add retrieval records.
 
 On compatible servers, the bridge requests retrieval guidance for index calls, and the skill uses `search_docs(view: "preview")` to compare candidates before opening them. Excerpt search returns original passages. The [Dreaming protocol](skills/foundocs/references/dreaming.md#retrieval-context-for-future-reads) explains how an explicitly requested run builds guidance from actual read feedback. Older servers without index or preview mode remain usable through the existing context call and excerpt search. Index retrieval remains agent guidance. The same instructions ship in new installations and `update-skills`.
