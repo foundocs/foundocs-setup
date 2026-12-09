@@ -198,7 +198,7 @@ test('stdio bridge negotiates the unified tree per tool and retains explicit arg
 
 test('stdio bridge defaults retrieval context only for index calls on compatible servers', async t => {
   const index = scopeTool('get_project_context');
-  index.inputSchema.properties.view = { const: 'index' };
+  index.inputSchema.properties.view = { enum: ['index', 'index-v2'] };
   index.inputSchema.properties.includeRetrievalContext = { const: true };
   const search = scopeTool('search_docs');
   search.inputSchema.properties.view = { const: 'preview' };
@@ -206,11 +206,13 @@ test('stdio bridge defaults retrieval context only for index calls on compatible
   const f = await bridge(t, options);
 
   await f.call('get_project_context', { view: 'index', scope: 'project' });
+  await f.call('get_project_context', { view: 'index-v2' });
   await f.call('get_project_context');
   await f.call('search_docs', { query: 'migration' });
   await f.call('search_docs', { query: 'migration', view: 'preview' });
   assert.deepEqual(f.calls.map(call => call.arguments), [
     { project_id: f.projectId, view: 'index', scope: 'project', includeRetrievalContext: true },
+    { project_id: f.projectId, view: 'index-v2', scope: 'all', includeRetrievalContext: true },
     { project_id: f.projectId, scope: 'all' },
     { project_id: f.projectId, scope: 'all', query: 'migration' },
     { project_id: f.projectId, scope: 'all', query: 'migration', view: 'preview' },

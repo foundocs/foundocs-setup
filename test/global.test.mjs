@@ -114,7 +114,7 @@ for (const client of ['codex', 'claude', 'gemini']) {
     const teamGuide = join(f.root, 'FOUNDOCS.md');
     assert.equal(await readFile(teamGuide, 'utf8'), '# Foundocs\n\n<!-- Enter the guidelines to follow when using Foundocs in this project. -->\n');
     await writeFile(teamGuide, 'Our own rules\r\n');
-    assert.match(guidance, /At implementation start/);
+    assert.match(guidance, /Before requested project work/);
     assert.match(guidance, /Before the completion reply.*missing decisions, learnings and the delivery episode/);
     for (const name of ['foundocs', 'foundocs-capture-knowledge', 'foundocs-capture-episode']) {
       const relative = `${prefix}/skills/${name}/SKILL.md`;

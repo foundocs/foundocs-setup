@@ -1,4 +1,4 @@
-- At implementation start and before Foundocs MCP calls, read [foundocs]({{FOUNDOCS_SKILL_PATH}}).
+- Before requested project work or Foundocs MCP calls, read [foundocs]({{FOUNDOCS_SKILL_PATH}}).
 - Capture project discussions at closure. Use `docs/<topic>/`, or `docs/` on explicit request. Update feature docs as work starts. Ask if sharing is unclear.
 - Before committing code, create or update docs as needed. If unsure, ask the user.
 - Save durable context, rules, confirmed decisions and verified reusable lessons (including corrections) under `docs/knowledge/{rules,decisions,learnings}/` via [foundocs-capture-knowledge]({{SKILL_PATH}}) in the same turn, without prompting.
