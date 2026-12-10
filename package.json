@@ -1,9 +1,9 @@
 {
   "name": "@foundocs/foundocs-setup",
-  "version": "0.6.9",
+  "version": "0.6.10",
   "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
   "foundocsRelease": {
-    "summary": "Answer project questions from the CLI and load task-specific Foundocs references on demand."
+    "summary": "Load concise knowledge and episode capture guides, and record episodes with the pinned CLI."
   },
   "type": "module",
   "bin": {

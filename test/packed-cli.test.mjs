@@ -130,7 +130,7 @@ globalThis.fetch = async (url, options) => {
     const foundocsAssets = ['SKILL.md', 'references/configuration.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/episode-checkpoint.mjs'];
     for (const name of foundocsAssets) assert.equal(await readFile(join(foundocsRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs', name), 'utf8'));
     const episodeRoot = join(root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs-capture-episode');
-    const episodeAssets = ['SKILL.md', 'references/capture.md'];
+    const episodeAssets = ['SKILL.md', 'references/capture.md', 'references/story.md', 'references/recovery.md', 'scripts/record.mjs'];
     for (const name of episodeAssets) assert.equal(await readFile(join(episodeRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-episode', name), 'utf8'));
     const packageVersion = JSON.parse(await readFile(join(extracted, 'package.json'), 'utf8')).version;
     assert.equal(JSON.parse(await readFile(join(foundocsRoot, 'release.json'), 'utf8')).version, packageVersion);

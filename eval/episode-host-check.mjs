@@ -42,7 +42,7 @@ try {
     const doctor = JSON.parse(await run(process.execPath, [cli, 'doctor', '--root', root], root));
     assert.equal(doctor.diagnostic.status, 'diagnostic_passed');
     const prefix = client === 'codex' ? '.agents' : '.claude';
-    assert.match(await readFile(join(root, prefix, 'skills/foundocs-capture-episode/SKILL.md'), 'utf8'), /Automatically retain/);
+    assert.match(await readFile(join(root, prefix, 'skills/foundocs-capture-episode/SKILL.md'), 'utf8'), /^name: foundocs-capture-episode$/m);
     accounts.push({ client, account, root }); metadata.clients.push({ client, root, projectId: account.projectId });
   }
   await writeFile(process.env.FOUNDOCS_EPISODE_FIXTURE_INFO ?? '/tmp/foundocs-episode-fixture.json', JSON.stringify(metadata, null, 2), { mode: 0o600 });
