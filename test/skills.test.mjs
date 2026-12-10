@@ -115,7 +115,12 @@ test('AC-26: both clients install the same English skill and references with res
     const block = agents.split('<!-- foundocs:setup:start -->')[1]?.split('<!-- foundocs:setup:end -->')[0]
       ?? agents.split('<!-- steerdocs:setup:start -->')[1].split('<!-- steerdocs:setup:end -->')[0];
     assert.match(block, /explore_docs.*refine weak results/);
-    const guide = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/SKILL.md'), 'utf8');
+    const skillRoot = join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs');
+    const entry = await readFile(join(skillRoot, 'SKILL.md'), 'utf8');
+    assert.ok(Buffer.byteLength(entry) < 3000);
+    assert.match(entry, /context --root ROOT/);
+    for (const [, relative] of entry.matchAll(/\]\(([^)#]+)\)/g)) await readFile(join(skillRoot, relative));
+    const guide = await readFile(join(skillRoot, 'references/lookup.md'), 'utf8');
     assert.ok(guide.includes('evidence "QUESTION" /docs'));
     assert.ok(guide.includes('evidence --terms /docs "TERM 1" "TERM 2"'));
     assert.match(guide, /older servers.*`rg` and `sed`/i);
@@ -146,7 +151,7 @@ test('AC-26: both clients install the same English skill and references with res
     const configuration = await readFile(join(f.root, prefix, 'skills/foundocs/references/configuration.md'), 'utf8');
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);
-    const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/SKILL.md'), 'utf8');
+    const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/references/project-work.md'), 'utf8');
     assert.match(discoverySkill, /Before carrying out a requested project task[^\n]*get_rules_index/);
     assert.match(discoverySkill, /status update alone does not trigger a lookup/);
     assert.match(discoverySkill, /get_project_context` when the task needs a broader overview/);
@@ -200,7 +205,7 @@ for (const client of ['codex', 'claude']) for (const historical of [false, true]
     const configuration = await readFile(join(f.root, prefix, 'skills/foundocs/references/configuration.md'), 'utf8');
     assert.match(configuration, /never reinterpret the root/);
     assert.match(configuration, /stop all Foundocs calls/);
-    const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/SKILL.md'), 'utf8');
+    const discoverySkill = await readFile(join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/references/project-work.md'), 'utf8');
     assert.match(discoverySkill, /Before carrying out a requested project task[^\n]*get_rules_index/);
     assert.match(discoverySkill, /status update alone does not trigger a lookup/);
     assert.match(discoverySkill, /get_project_context` when the task needs a broader overview/);

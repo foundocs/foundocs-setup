@@ -100,10 +100,12 @@ globalThis.fetch = async (url, options) => {
       if (data.method.startsWith('notifications/')) { response.writeHead(202).end(); return; }
       let result;
       if (data.method === 'initialize') result = { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'packed-cli-fixture', version: '1' } };
-      else if (data.method === 'tools/list') result = { tools: [{ name: 'get_project_context', inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] } }] };
+      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({ name, inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] } })) };
       else if (data.method === 'tools/call') {
-        assert.equal(data.params.name, 'get_project_context'); assert.equal(data.params.arguments.project_id, projectId);
-        const structuredContent = { ok: true, data: { project: { id: projectId } } };
+        assert.equal(data.params.arguments.project_id, projectId);
+        assert.ok(['get_project_context', 'explore_docs'].includes(data.params.name));
+        const payload = data.params.name === 'explore_docs' ? { output: data.params.arguments.command } : { project: { id: projectId } };
+        const structuredContent = { ok: true, data: payload };
         result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
       } else throw new Error(`Unexpected MCP method: ${data.method}`);
       response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: data.id, result }));
@@ -152,6 +154,9 @@ globalThis.fetch = async (url, options) => {
         assert.ok(!stderr.includes(key) && !stderr.includes(code));
         return stderr;
       };
+      const question = 'What is "Foundocs"?';
+      const answer = await exec(process.execPath, [cli, 'context', '--root', root, '--client', client, question], { cwd: root, env });
+      assert.equal(JSON.parse(answer.stdout).result.data.output, 'evidence ' + JSON.stringify(question) + ' /docs');
       const nested = join(root, 'src', '하위 directory'); await mkdir(nested, { recursive: true });
       await connect(nested, env);
       const oldEffects = join(directory, 'effects');

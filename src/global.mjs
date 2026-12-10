@@ -318,6 +318,22 @@ async function folderProject(server, workspaceId) {
   } catch { return null; }
 }
 
+export async function globalToolOptions(root, binding, client, storage) {
+  const dir = globalDirectory(storage);
+  await privateDirectory(dir);
+  const registry = await readJson(registryPath(dir, client));
+  if (!uuid.test(binding.workspace_id) || !uuid.test(binding.project_id)) fail('Invalid project binding.');
+  const ws = selectWorkspace(registry, binding.workspace_id);
+  if (ws.id !== binding.workspace_id) fail('Workspace identity mismatch.');
+  async function currentBinding() {
+    const current = await readJson(join(root, 'foundocs.json'));
+    return current?.workspace_id === ws.id && current.project_id === binding.project_id
+      ? { projectId: current.project_id, root } : null;
+  }
+  return { updateStorage: dirname(dir), credentialPath: keyPath(dir, client, ws), projectId: null,
+    workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: currentBinding };
+}
+
 export async function globalCommand(command, argv) {
   if (command === 'install-global') {
     if (argv.length || process.stdin.isTTY) fail('Provide the installation JSON on private stdin.');

@@ -1,5 +1,15 @@
 # Foundocs setup
 
+## Ask about a bound project
+
+Use the version recorded in the installed Foundocs skill's release.json. From the governing root, for example:
+
+```sh
+npx --yes @foundocs/foundocs-setup@0.6.9 context --client codex --root "$PWD" "What is this project?"
+```
+
+The command returns source passages and a task ID for retrieval feedback. It shares the remote HTTP client, scoped credentials and local operations with the host adapter. Shell calls run in the CLI process without starting a stdio server. Use the matching host for a workspace installation. The entry skill links to individual guides for other workflows.
+
 ## Initial project sync
 
 A new connection offers an initial sync when the local folder contains project work and the bound Foundocs project has no documents, including archived ones. Accepting opens the review. You can also ask “Foundocs 초기 동기화 해줘” to preview existing documents and knowledge supported by the repository. The local review shows destination folders, sources and the Markdown that will be uploaded. Uncheck individual files or entire folders, then approve in the browser or in chat. Both use the same selection. Existing destinations are skipped, and failed documents can be retried together.

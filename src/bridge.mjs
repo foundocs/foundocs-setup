@@ -75,48 +75,46 @@ function requestError(error, name) {
     { code, retryable, ...(tool ? { tool } : {}), ...(httpStatus !== undefined ? { httpStatus } : {}), ...(remoteCode !== undefined ? { remoteCode } : {}) });
 }
 
-export async function runBridge({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, folderProject, updateStorage }) {
-let remote, local, checkpointRoute = 'remote', checkpointWasLocal = false;
-let argumentDefaults, inventoryRequest;
-const checkpointTool = {
-  name: 'episode_checkpoint',
-  description: 'Local installer checkpoint bookkeeping, not remote capture. Use the ID delivered by the trusted UserPromptSubmit/Stop hook. Prepare once when a project discussion concludes or an implementation package reaches its delivery boundary. Skip intermediate steps. Prepare persists an exact private payload, call remote capture_episode with returned payload, then ack the successful result. Pending returns at most 3 exact retries. Never use this as semantic evidence or put transcripts/secrets in capture. No model/network invocation; failures never block the primary task.',
-  inputSchema: { type: 'object', additionalProperties: false, required: ['project_id', 'operation', 'checkpoint'], properties: {
-    project_id: { type: 'string', format: 'uuid' }, operation: { type: 'string', enum: ['prepare', 'ack', 'skip', 'pending', 'discard'] },
-    checkpoint: { type: 'string', maxLength: 200 }, slot: { type: 'string', pattern: '^[a-z0-9_-]{1,40}$' },
-    capture: { type: 'object' }, requestId: { type: 'string', format: 'uuid' }, result: { type: 'object' },
-  } },
-  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false },
-};
-async function close() {
-  await remote?.close().catch(() => {});
-  await local?.close().catch(() => {});
-}
-function refreshToolInventory() {
-  if (!inventoryRequest) {
-    argumentDefaults = undefined;
-    inventoryRequest = remote.listTools(undefined, { cacheMode: 'refresh' }).then(({ tools }) => {
-      if (tools.length > 2000) throw new Error('tool inventory exceeds bound');
-      const defaults = new Map();
-      for (const { name, inputSchema } of tools) {
-        if (defaults.has(name)) {
-          defaults.set(name, {}); // Ambiguous tool names cannot establish a capability.
-          continue;
-        }
-        const options = {};
-        const scopes = inputSchema.properties?.scope?.enum;
-        if (scopedReadNames.has(name) && Array.isArray(scopes) && scopes.includes('all')) options.scope = 'all';
-        if (advertisesUnifiedTree(inputSchema)) options.tree = 'unified';
-        if (name === 'get_project_context' && advertisesRetrievalContext(inputSchema)) options.includeRetrievalContext = true;
-        defaults.set(name, options);
-      }
-      argumentDefaults = defaults;
-      return tools;
-    }).finally(() => { inventoryRequest = undefined; });
+export async function openToolSession({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, folderProject, updateStorage }) {
+  let remote, checkpointRoute = 'remote', checkpointWasLocal = false;
+  let argumentDefaults, inventoryRequest;
+  const checkpointTool = {
+    name: 'episode_checkpoint',
+    description: 'Local installer checkpoint bookkeeping, not remote capture. Use the ID delivered by the trusted UserPromptSubmit/Stop hook. Prepare once when a project discussion concludes or an implementation package reaches its delivery boundary. Skip intermediate steps. Prepare persists an exact private payload, call remote capture_episode with returned payload, then ack the successful result. Pending returns at most 3 exact retries. Never use this as semantic evidence or put transcripts/secrets in capture. No model/network invocation; failures never block the primary task.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['project_id', 'operation', 'checkpoint'], properties: {
+      project_id: { type: 'string', format: 'uuid' }, operation: { type: 'string', enum: ['prepare', 'ack', 'skip', 'pending', 'discard'] },
+      checkpoint: { type: 'string', maxLength: 200 }, slot: { type: 'string', pattern: '^[a-z0-9_-]{1,40}$' },
+      capture: { type: 'object' }, requestId: { type: 'string', format: 'uuid' }, result: { type: 'object' },
+    } },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false },
+  };
+  async function close() {
+    await remote?.close().catch(() => {});
   }
-  return inventoryRequest;
-}
-try {
+  function refreshToolInventory() {
+    if (!inventoryRequest) {
+      argumentDefaults = undefined;
+      inventoryRequest = remote.listTools(undefined, { cacheMode: 'refresh' }).then(({ tools }) => {
+        if (tools.length > 2000) throw new Error('tool inventory exceeds bound');
+        const defaults = new Map();
+        for (const { name, inputSchema } of tools) {
+          if (defaults.has(name)) {
+            defaults.set(name, {}); // Ambiguous tool names cannot establish a capability.
+            continue;
+          }
+          const options = {};
+          const scopes = inputSchema.properties?.scope?.enum;
+          if (scopedReadNames.has(name) && Array.isArray(scopes) && scopes.includes('all')) options.scope = 'all';
+          if (advertisesUnifiedTree(inputSchema)) options.tree = 'unified';
+          if (name === 'get_project_context' && advertisesRetrievalContext(inputSchema)) options.includeRetrievalContext = true;
+          defaults.set(name, options);
+        }
+        argumentDefaults = defaults;
+        return tools;
+      }).finally(() => { inventoryRequest = undefined; });
+    }
+    return inventoryRequest;
+  }
   const url = new URL(endpoint);
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) || url.username || url.password || url.search || url.hash) throw new Error();
   const connectRemote = async () => {
@@ -137,11 +135,10 @@ try {
   let connecting;
   const ensureConnected = () => remote || (connecting ??= connectRemote().finally(() => { connecting = undefined; }));
   if (!folderProject) await ensureConnected();
-  local = new Server({ name: 'foundocs', version: '0.2.0' }, { capabilities: { tools: {} }, instructions: remote?.getInstructions() });
-  local.setRequestHandler('tools/list', async () => {
+  async function listTools() {
     try {
       if (folderProject) {
-        if (!await folderProject(local)) return { tools: [] };
+        if (!await folderProject()) return { tools: [] };
         await ensureConnected();
       }
       // The SDK collects all pages before we consider adding a local name.
@@ -160,18 +157,18 @@ try {
       return { tools: available };
     }
     catch (error) { throw requestError(error, 'tools_list'); }
-  });
-  local.setRequestHandler('tools/call', async (request) => {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(request.params.arguments?.project_id)) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Read and pass the explicit project_id from the governing foundocs.json.');
-    const binding = folderProject ? await folderProject(local) : null;
+  }
+  async function callTool(params) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(params.arguments?.project_id)) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Read and pass the explicit project_id from the governing foundocs.json.');
+    const binding = folderProject ? await folderProject() : null;
     if (folderProject) {
-      if (binding?.projectId !== request.params.arguments.project_id) {
+      if (binding?.projectId !== params.arguments.project_id) {
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'No matching Foundocs binding in this folder.');
       }
       await ensureConnected();
     }
-    if (updateStorage && request.params.name === sessionUpdateTool.name) {
-      const args = request.params.arguments;
+    if (updateStorage && params.name === sessionUpdateTool.name) {
+      const args = params.arguments;
       if (args.project_id !== (binding?.projectId ?? projectId) ||
           typeof args.sessionId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.sessionId)) {
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Use the bound project and one UUID for the current chat.');
@@ -179,8 +176,8 @@ try {
       const data = await checkSessionUpdate(updateStorage, args.sessionId, setupPackage.version);
       return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
     }
-    if (checkpointRoute !== 'remote' && request.params.name === checkpointTool.name) {
-      const args = request.params.arguments;
+    if (checkpointRoute !== 'remote' && params.name === checkpointTool.name) {
+      const args = params.arguments;
       if (args.project_id !== projectId) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Local checkpoint project differs from this installation.');
       let data;
       try {
@@ -193,7 +190,7 @@ try {
       return { structuredContent: response, content: [{ type: 'text', text: JSON.stringify(response) }], isError: false };
     }
     try {
-      const { name, arguments: args } = request.params;
+      const { name, arguments: args } = params;
       // A host may reuse a cached tool without listing this bridge first.
       if (!argumentDefaults) await refreshToolInventory().catch(() => {});
       if (name === localImageTool.name || name === localSceneTool.name) {
@@ -203,20 +200,35 @@ try {
       }
       const defaults = { ...argumentDefaults?.get(name) };
       if (args?.view !== 'index' && args?.view !== 'index-v2') delete defaults.includeRetrievalContext;
-      const params = Object.keys(defaults).length > 0 ? { ...request.params, arguments: { ...defaults, ...args } } : request.params;
-      return await remote.callTool(params);
+      const forwarded = Object.keys(defaults).length > 0 ? { ...params, arguments: { ...defaults, ...args } } : params;
+      return await remote.callTool(forwarded);
     }
-    catch (error) { throw requestError(error, request.params.name); }
-  });
-  local.onerror = () => process.stderr.write('Foundocs local MCP transport error.\n');
-  process.stdin.on('end', () => { void close(); });
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { void close().finally(() => process.exit(0)); });
-  await local.connect(new StdioServerTransport());
-} catch (error) {
-  process.stderr.write(`Foundocs MCP bridge unavailable. ${requestError(error, 'initialize').message}\n`);
-  await close(); process.exitCode = 1;
+    catch (error) { throw requestError(error, params.name); }
+  }
+  return { listTools, callTool, close, instructions: remote?.getInstructions() };
 }
 
+export async function runBridge(options) {
+  let local, session;
+  async function close() {
+    await session?.close();
+    await local?.close().catch(() => {});
+  }
+  try {
+    const folderProject = options.folderProject && (() => options.folderProject(local));
+    session = await openToolSession({ ...options, folderProject });
+    local = new Server({ name: 'foundocs', version: '0.2.0' }, { capabilities: { tools: {} }, instructions: session.instructions });
+    local.setRequestHandler('tools/list', () => session.listTools());
+    local.setRequestHandler('tools/call', request => session.callTool(request.params));
+    local.onerror = () => process.stderr.write('Foundocs local MCP transport error.\n');
+    process.stdin.on('end', () => { void close(); });
+    for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { void close().finally(() => process.exit(0)); });
+    await local.connect(new StdioServerTransport());
+  } catch (error) {
+    process.stderr.write(`Foundocs MCP bridge unavailable. ${requestError(error, 'initialize').message}\n`);
+    await close();
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
