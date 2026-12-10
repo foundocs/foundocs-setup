@@ -5,10 +5,14 @@
 Use the version recorded in the installed Foundocs skill's release.json. From the governing root, for example:
 
 ```sh
-npx --yes @foundocs/foundocs-setup@0.6.9 context --client codex --root "$PWD" "What is this project?"
+npx --yes @foundocs/foundocs-setup@0.6.10 context --client codex --root "$PWD" "What is this project?"
 ```
 
 The command returns source passages and a task ID for retrieval feedback. It shares the remote HTTP client, scoped credentials and local operations with the host adapter. Shell calls run in the CLI process without starting a stdio server. Use the matching host for a workspace installation. The entry skill links to individual guides for other workflows.
+
+The knowledge skill checks the closest existing topic before creating or updating a rule, decision or learning. The episode skill records a concluded discussion or a work package at its intended handoff. The matching reference supplies the payload contract; recovery instructions and story examples are loaded separately.
+
+Use the pinned CLI's `episode record --root ABSOLUTE_PATH --client CLIENT` with JSON on stdin for a capture. A trusted checkpoint and slot reuse the original request through prepare, submission and acknowledgment. For hookless capture preserve the input and its request ID across an uncertain retry. The command honors project and environment episode opt-outs.
 
 ## Initial project sync
 
