@@ -23,7 +23,7 @@ export function skillAssets(client) {
     { name: 'foundocs-initial-import/SKILL.md' },
     ...['SKILL.md', 'references/capture.md'].map(name => ({ name: `foundocs-capture-episode/${name}` })),
     ...SKILL_FILES.map(name => ({ name: `${SKILL_NAME}/${name}` })),
-    ...['SKILL.md', 'references/configuration.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/episode-checkpoint.mjs'].map(name => ({ name: `foundocs/${name}` })),
+    ...['SKILL.md', 'references/configuration.md', 'references/lookup.md', 'references/project-work.md', 'references/document-operations.md', 'references/attachments.md', 'references/recall.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/episode-checkpoint.mjs'].map(name => ({ name: `foundocs/${name}` })),
   ].map(({ name }) => ({
     name: `${prefix}${name}`,
     content: readFileSync(new URL(`../skills/${name}`, import.meta.url), 'utf8'),
