@@ -66,6 +66,9 @@ test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs
   // Only dependency resolution uses the local dependency cache. CLI, bridge,
   // skill and template reads must originate inside the extracted tarball.
   await symlink(join(packageRoot, 'node_modules'), join(extracted, 'node_modules'), 'dir');
+  const modules = join(base, 'node_modules');
+  await mkdir(modules);
+  await symlink(extracted, join(modules, 'foundocs'), 'dir');
   const cli = join(extracted, 'src/cli.mjs');
   const probes = join(base, 'probes'); await mkdir(probes);
   for (const client of ['codex', 'claude']) await writeFile(join(probes, client), probeScript, { mode: 0o755 });
@@ -74,10 +77,10 @@ test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs
   const registryFixture = join(base, 'registry.mjs');
   await writeFile(registryFixture, `
 globalThis.fetch = async (url, options) => {
-  if (url !== 'https://registry.npmjs.org/@foundocs%2ffoundocs-setup/latest' ||
+  if (url !== 'https://registry.npmjs.org/foundocs/latest' ||
       JSON.stringify(options.headers) !== '{"Accept":"application/json"}' ||
       options.body !== undefined || options.redirect !== 'error') throw new Error('Unexpected registry request');
-  return Response.json({ name: '@foundocs/foundocs-setup', version: '999.0.0', foundocsRelease: { summary: 'Public fixture release' } });
+  return Response.json({ name: 'foundocs', version: '999.0.0', foundocsRelease: { summary: 'Public fixture release' } });
 };
 `);
   const requests = [];
@@ -154,6 +157,18 @@ globalThis.fetch = async (url, options) => {
         assert.ok(!stderr.includes(key) && !stderr.includes(code));
         return stderr;
       };
+      await exec(process.execPath, ['--input-type=module', '-e', `
+        import assert from 'node:assert/strict';
+        import { doctor, openProject } from 'foundocs';
+        assert.equal((await doctor(process.cwd())).ok, true);
+        const project = await openProject(process.cwd(), { client: ${JSON.stringify(client)} });
+        try {
+          assert.ok((await project.listTools()).tools.some(t => t.name === 'get_project_context'));
+          assert.throws(() => project.callTool('get_project_context', { project_id: 'other' }));
+          const response = await project.callTool('get_project_context', { view: 'index' });
+          assert.equal(response.structuredContent.data.project.id, ${JSON.stringify(projectId)});
+        } finally { await project.close(); }
+      `], { cwd: root, env });
       const question = 'What is "Foundocs"?';
       const answer = await exec(process.execPath, [cli, 'context', '--root', root, '--client', client, question], { cwd: root, env });
       assert.equal(JSON.parse(answer.stdout).result.data.output, 'evidence ' + JSON.stringify(question) + ' /docs');

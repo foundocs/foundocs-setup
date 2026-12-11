@@ -10,8 +10,8 @@ import { checkUpdate, newer } from '../skills/foundocs/scripts/check-update.mjs'
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 13);
-const PACKAGE = '@foundocs/foundocs-setup';
-const ENDPOINT = 'https://registry.npmjs.org/@foundocs%2ffoundocs-setup/latest';
+const PACKAGE = 'foundocs';
+const ENDPOINT = 'https://registry.npmjs.org/foundocs/latest';
 const checkerUrl = new URL('../skills/foundocs/scripts/check-update.mjs', import.meta.url);
 const execute = promisify(execFile);
 const release = (version = '1.1.0', extra = {}) => Response.json({ name: PACKAGE, version, ...extra });

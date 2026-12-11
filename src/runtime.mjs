@@ -9,7 +9,7 @@ import { runBridge } from './bridge.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const digest = value => createHash('sha256').update(value).digest('hex');
-const unavailable = () => new SetupError('runtime', 'Foundocs is not configured safely for this project and local user. Run the Foundocs integration install for this clone, or foundocs-setup doctor --root with the governing project root. No other installation was used.');
+const unavailable = () => new SetupError('runtime', 'Foundocs is not configured safely for this project and local user. Run the Foundocs integration install for this clone, or foundocs doctor --root with the governing project root. No other installation was used.');
 
 async function privateFile(path) {
   const stat = await lstat(path);

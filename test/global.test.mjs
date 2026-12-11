@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -152,3 +154,37 @@ test('skill conflicts are discovered before creating or binding a project', asyn
   await assert.rejects(readFile(join(f.root, 'foundocs.json')), { code: 'ENOENT' });
   await assert.rejects(readFile(join(f.root, 'AGENTS.md')), { code: 'ENOENT' });
 });
+
+for (const client of ['codex', 'claude', 'gemini']) {
+  test(client + ': workspace update moves the managed 0.6.11 installation to foundocs', async t => {
+    const f = await fixture(t, client);
+    const workspace = await f.register('Project');
+    const home = join(f.root, 'host');
+    await mkdir(home);
+    const env = { ...process.env, CODEX_HOME: home, CLAUDE_CONFIG_DIR: home, GEMINI_CLI_HOME: home,
+      PATH: home + ':' + process.env.PATH };
+    const config = join(home, client === 'codex' ? 'config.toml' : '.claude.json');
+    if (client !== 'gemini') {
+      await symlink(process.execPath, join(home, client));
+      const hash = createHash('sha256').update(workspace.id).digest('hex').slice(0, 12);
+      const name = 'foundocs_' + hash;
+      const args = ['--yes', '@foundocs/foundocs-setup@0.6.11', 'mcp-global', '--client', client,
+        '--workspace', workspace.id, '--storage', f.storage];
+      await writeFile(config, client === 'codex'
+        ? '[mcp_servers.' + name + ']\ncommand = "npx"\nargs = ' + JSON.stringify(args) + '\n'
+        : JSON.stringify({ mcpServers: { [name]: { type: 'stdio', command: 'npx', args } } }));
+    }
+    const args = ['workspace', 'update', '--client', client, '--storage', f.storage];
+    const exec = promisify(execFile);
+    const previousCli = new URL('../node_modules/foundocs-setup-before-rename/src/cli.mjs', import.meta.url);
+    const currentCli = new URL('../src/cli.mjs', import.meta.url);
+    await exec(process.execPath, [previousCli.pathname, ...args], { env });
+    const { stdout } = await exec(process.execPath, [currentCli.pathname, ...args], { env });
+    const pin = 'foundocs@' + JSON.parse(stdout).version;
+    const skillRoot = client === 'gemini' ? join(home, '.gemini') : home;
+    const skill = await readFile(join(skillRoot, 'skills/foundocs-workspace/SKILL.md'), 'utf8');
+    assert.ok(skill.includes('npx --yes ' + pin));
+    if (client !== 'gemini') assert.ok((await readFile(config, 'utf8')).includes('"' + pin + '"'));
+    assert.equal(f.exchanges(), 1);
+  });
+}

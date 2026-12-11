@@ -49,7 +49,7 @@ async function callPinnedCli(values, payload, cliPath) {
     if (!/^\d+\.\d+\.\d+$/.test(release.version)) throw new Error('Invalid installed release.');
     if (process.platform === 'win32') args = [join(dirname(process.execPath), 'node_modules/npm/bin/npx-cli.js')];
     else { executable = 'npx'; args = []; }
-    args.push('--yes', '@foundocs/foundocs-setup@' + release.version);
+    args.push('--yes', 'foundocs@' + release.version);
   }
   args.push('call', '--root', values.root, '--client', values.client, '--name', 'capture_episode');
   if (values.storage) args.push('--storage', values.storage);

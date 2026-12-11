@@ -7,8 +7,8 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DAY = 24 * 60 * 60 * 1000;
-const ENDPOINT = 'https://registry.npmjs.org/@foundocs%2ffoundocs-setup/latest';
-const PACKAGE = '@foundocs/foundocs-setup';
+const ENDPOINT = 'https://registry.npmjs.org/foundocs/latest';
+const PACKAGE = 'foundocs';
 const stable = value => typeof value === 'string' && value.length <= 64 && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value);
 export function newer(a, b) {
   if (!stable(a) || !stable(b)) return false;

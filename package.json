@@ -1,13 +1,13 @@
 {
-  "name": "@foundocs/foundocs-setup",
-  "version": "0.6.11",
-  "description": "Repeatable project setup and agent skills for the Foundocs remote MCP server",
+  "name": "foundocs",
+  "version": "0.7.0",
+  "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Clarify Antigravity CLI project lookups, client selection, and terminal network troubleshooting."
+    "summary": "Move to foundocs for CLI commands, agent skills and JavaScript imports. Update your connection to switch the managed pin."
   },
   "type": "module",
   "bin": {
-    "foundocs-setup": "./src/cli.mjs"
+    "foundocs": "./src/cli.mjs"
   },
   "files": [
     "src",
@@ -35,6 +35,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
+    "foundocs-setup-before-rename": "npm:@foundocs/foundocs-setup@0.6.11",
     "foundocs-setup-previous": "npm:@foundocs/foundocs-setup@0.3.18"
   },
   "repository": {
@@ -44,5 +45,7 @@
   "homepage": "https://github.com/foundocs/foundocs-setup#readme",
   "bugs": {
     "url": "https://github.com/foundocs/foundocs-setup/issues"
-  }
+  },
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.mts"
 }

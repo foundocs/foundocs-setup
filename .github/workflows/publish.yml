@@ -1,7 +1,7 @@
 name: Publish to npm
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'transition-v0.7.0']
 permissions:
   contents: read
 concurrency:
@@ -22,7 +22,7 @@ jobs:
           node-version: '24'
           registry-url: https://registry.npmjs.org
       - name: Use an npm CLI with trusted publishing support
-        run: npm install --global npm@11
+        run: npm install --global npm@11.21.3
       - name: Verify the release tag and repository
         run: |
           node --input-type=module <<'NODE'
@@ -30,12 +30,25 @@ jobs:
           import { readFileSync } from 'node:fs';
           const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
           assert.match(pkg.version, /^\d+\.\d+\.\d+$/, 'Only stable releases are published as latest');
-          assert.equal(process.env.GITHUB_REF_NAME, `v${pkg.version}`, 'Tag must match package version');
-          assert.equal(pkg.name, '@foundocs/foundocs-setup');
+          const tag = process.env.GITHUB_REF_NAME;
+          assert.ok(tag === `v${pkg.version}` || (tag === 'transition-v0.7.0' && pkg.version === '0.7.0'), 'Tag must match package version');
+          assert.equal(pkg.name, 'foundocs');
           assert.equal(pkg.repository.url, `git+https://github.com/${process.env.GITHUB_REPOSITORY}.git`);
           NODE
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Publish with OIDC and provenance
+      - name: Publish foundocs with OIDC and provenance
+        if: github.ref_name != 'transition-v0.7.0'
         run: npm publish --access public --provenance
+      - name: Publish the final scoped release from the published foundocs tarball
+        if: github.ref_name == 'transition-v0.7.0'
+        run: |
+          npm pack foundocs@0.7.0 --pack-destination "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/local" "$RUNNER_TEMP/published"
+          npm pack --pack-destination "$RUNNER_TEMP/local"
+          tar -xzf "$RUNNER_TEMP/local/foundocs-0.7.0.tgz" -C "$RUNNER_TEMP/local"
+          tar -xzf "$RUNNER_TEMP/foundocs-0.7.0.tgz" -C "$RUNNER_TEMP/published"
+          diff -qr "$RUNNER_TEMP/local/package" "$RUNNER_TEMP/published/package"
+          node pack-transition.mjs "$RUNNER_TEMP/foundocs-0.7.0.tgz" "$RUNNER_TEMP"
+          npm publish "$RUNNER_TEMP/foundocs-foundocs-setup-0.7.0.tgz" --access public --provenance

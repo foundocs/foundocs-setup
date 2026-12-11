@@ -30,7 +30,7 @@ Use the actual creation date. Up to 1 MiB per Markdown body and 64 MiB per draft
 Run the setup CLI version that shipped this skill (from the adjacent `foundocs/release.json`; use the matching local CLI for development). Treat paths as literal arguments. Start a long-lived process:
 
 ```sh
-npx --yes @foundocs/foundocs-setup@VERSION initial-import review --client codex --root "/absolute/project" < "/private/draft.json"
+npx --yes foundocs@VERSION initial-import review --client codex --root "/absolute/project" < "/private/draft.json"
 ```
 
 Use `claude` for Claude or `gemini` for Gemini CLI and Antigravity. If the installation uses a custom private storage location, pass its existing `--storage` value. Share the printed loopback review URL with the user. Keep the process running while they review. The HTML tree includes the exact body and source of each upload, with checkboxes for files and directories. Selection changes are saved to the running review immediately.

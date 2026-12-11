@@ -146,7 +146,7 @@ for (const override of [{ cwd: '/another' }, { env: { FOUNDOCS_SETUP_HOME: '/ano
 });
 
 test('AC-46: re-authentication preserves an existing exact portable runtime pin', async t => {
-  const f = await fixture(t); const text = (await readFile(f.config, 'utf8')).replace(`@${currentVersion}`, '@0.4.0'); await writeFile(f.config, text);
+  const f = await fixture(t); const text = (await readFile(f.config, 'utf8')).replace(`foundocs@${currentVersion}`, '@foundocs/foundocs-setup@0.4.0'); await writeFile(f.config, text);
   await install(f.root, { ...input, attemptId: '7bc0257d-dc37-4e4d-ae69-6d55002f3ec3' }, f.options);
   assert.equal(await readFile(f.config, 'utf8'), text);
   assert.equal(JSON.parse(await readFile(f.manifestPath, 'utf8')).runtimeVersion, '0.4.0');
@@ -183,7 +183,7 @@ test('AC-45: migration preserves a trailing custom setting without final newline
 test('AC-46: doctor distinguishes a changed execution command from an owned legacy transport', async t => {
   const f = await fixture(t);
   await writeFile(f.config, (await readFile(f.config, 'utf8')).replace('command = "npx"', 'command = "foreign-runtime"'));
-  await assert.rejects(doctor(f.root, f.options), error => error.stage === 'diagnostic' && /conflict|differs/.test(error.message) && !/Run foundocs-setup migrate/.test(error.message));
+  await assert.rejects(doctor(f.root, f.options), error => error.stage === 'diagnostic' && /conflict|differs/.test(error.message) && !/Run foundocs migrate/.test(error.message));
 });
 
 
