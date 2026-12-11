@@ -10,7 +10,7 @@ Use the governing project root and its adjacent FOUNDOCS.md. Run the CLI pinned 
 For a project question, get supporting passages in one command:
 
 ```sh
-npx --yes @foundocs/foundocs-setup@VERSION context --root ROOT --client HOST "QUESTION"
+npx --yes foundocs@VERSION context --root ROOT --client HOST "QUESTION"
 ```
 
 On first use in a chat add `--session-id UUID` (host conversation ID or one fresh UUID reused for this chat). An offered update follows [updates](references/updates.md). Answer from sufficient passages, cite their paths and versions or lines, and mention the concrete Foundocs finding. For delivered retrievals, submit known outcomes with report_retrieval_evaluations under the returned taskId (retrievalId, fresh requestId, verdict and reason per item). Use [lookup](references/lookup.md) for weak results, exact paths or feedback recovery.

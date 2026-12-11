@@ -41,7 +41,7 @@ function advertisesRetrievalContext(schema) {
 // Forward only a stable category and safe context, never raw remote messages or data.
 function requestError(error, name) {
   const tool = typeof name === 'string' && /^[a-z][a-z0-9_]{0,63}$/i.test(name) ? name : undefined;
-  let code = 'REQUEST_FAILED', retryable = false, message = 'The MCP request failed. Run foundocs-setup doctor for connection diagnostics.';
+  let code = 'REQUEST_FAILED', retryable = false, message = 'The MCP request failed. Run foundocs doctor for connection diagnostics.';
   let httpStatus, remoteCode;
   const schemaError = error instanceof ProtocolError && (
     (error.code === ProtocolErrorCode.InvalidParams && (
@@ -55,7 +55,7 @@ function requestError(error, name) {
     message = 'The server response does not match the advertised tool output schema. Update the server tool contract; changing credentials will not fix this error.';
   } else if (error instanceof SdkHttpError || error instanceof UnauthorizedError) {
     httpStatus = error instanceof UnauthorizedError ? 401 : error.status;
-    if (httpStatus === 401) { code = 'UNAUTHENTICATED'; message = 'Authentication failed (HTTP 401). Run foundocs-setup doctor and check the configured workspace key.'; }
+    if (httpStatus === 401) { code = 'UNAUTHENTICATED'; message = 'Authentication failed (HTTP 401). Run foundocs doctor and check the configured workspace key.'; }
     else if (httpStatus === 403) { code = 'FORBIDDEN'; message = 'Access was denied (HTTP 403). Check the workspace key permissions for this project.'; }
     else if (httpStatus === 429) { code = 'RATE_LIMITED'; retryable = true; message = 'The server rate limit was reached (HTTP 429). Wait before retrying.'; }
     else { code = 'REMOTE_HTTP_ERROR'; retryable = httpStatus >= 500; message = `The remote MCP server returned HTTP ${httpStatus}. Check the server status.`; }

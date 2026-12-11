@@ -55,10 +55,10 @@ async function bridge(t, options = {}) {
     import { appendFileSync } from 'node:fs';
     const original = globalThis.fetch;
     globalThis.fetch = (url, init) => {
-      if (String(url) !== 'https://registry.npmjs.org/@foundocs%2ffoundocs-setup/latest') return original(url, init);
+      if (String(url) !== 'https://registry.npmjs.org/foundocs/latest') return original(url, init);
       appendFileSync(${JSON.stringify(checks)}, '1');
       if (${JSON.stringify(options.registryFails === true)}) throw new Error('offline');
-      return Response.json({ name: '@foundocs/foundocs-setup', version: ${JSON.stringify(options.latest ?? '0.0.0')} });
+      return Response.json({ name: 'foundocs', version: ${JSON.stringify(options.latest ?? '0.0.0')} });
     };
   `);
   async function connect() {

@@ -34,7 +34,7 @@ if (process.argv[1] && process.argv[2] === '--headers' && import.meta.url === pa
     const key = await readCredential(path, projectId, workspaceId);
     process.stdout.write(JSON.stringify({ Authorization: `Bearer ${key}` }));
   } catch {
-    process.stderr.write('Foundocs authentication unavailable. Run foundocs-setup doctor.\n');
+    process.stderr.write('Foundocs authentication unavailable. Run foundocs doctor.\n');
     process.exitCode = 1;
   }
 }

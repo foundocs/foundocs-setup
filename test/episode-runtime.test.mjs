@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { chmod, mkdtemp, mkdir, readFile, writeFile, rm, realpath } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, symlink, readFile, writeFile, rm, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
@@ -11,8 +11,10 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { parse, stringify } from 'smol-toml';
 import { install, updateInstallation, updateSkills, upgradeRuntime, rollback, doctor, portableVersion, portableTransport } from '../src/setup.mjs';
+import { install as installBeforeRename } from 'foundocs-setup-before-rename/src/setup.mjs';
 import { install as installPrevious, portableTransport as previousPortableTransport } from 'foundocs-setup-previous/src/setup.mjs';
 import { episodeCheckpoint } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
+const exec = promisify(execFile);
 const currentVersion = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 test('Codex requires the environment list belonging to the pinned release', () => {
@@ -58,6 +60,71 @@ async function fixture(t, client = 'codex', installer = install) {
   const privateDir = join(storageDir, 'projects', createHash('sha256').update(root).digest('hex'));
   return { root, storageDir, projectId, options, pages, calls, connect, client, privateDir, controls, configPath, hookPath, originalConfig, originalHooks };
 }
+for (const client of ['codex', 'claude']) test(client + ': final scoped CLI migrates the last published installation', async t => {
+  const f = await fixture(t, client, installBeforeRename);
+  const manifest = JSON.parse(await readFile(join(f.privateDir, 'installation.json'), 'utf8'));
+  const key = await readFile(manifest.credentialPath);
+  assert.ok((await readFile(f.configPath, 'utf8')).includes('@foundocs/foundocs-setup@0.6.11'));
+  const dist = await mkdtemp(join(tmpdir(), 'foundocs-release-'));
+  t.after(() => rm(dist, { recursive: true, force: true }));
+  const cwd = new URL('..', import.meta.url);
+  const skill = join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs');
+  f.pages[0].push({ name: 'explore_docs', inputSchema: { type: 'object' } });
+  // Exercise the installed skill's first-use command against both release channels.
+  // The scoped channel stays at its final release while the new name advances.
+  const registry = join(dist, 'registry.mjs');
+  await writeFile(registry, `
+    const actual = globalThis.fetch;
+    globalThis.fetch = (url, init) => {
+      switch (String(url)) {
+        case 'https://registry.npmjs.org/@foundocs%2ffoundocs-setup/latest':
+          return Response.json({ name: '@foundocs/foundocs-setup', version: '0.7.0' });
+        case 'https://registry.npmjs.org/foundocs/latest':
+          return Response.json({ name: 'foundocs', version: '99.0.0' });
+        default: return actual(url, init);
+      }
+    };
+  `);
+  async function offer(cli, name, version) {
+    const guide = await readFile(join(skill, 'SKILL.md'), 'utf8');
+    const updates = await readFile(join(skill, 'references/updates.md'), 'utf8');
+    assert.ok(guide.includes(name + '@VERSION context --root'));
+    assert.ok(updates.includes('npx --yes ' + name + '@VERSION update --root'));
+    assert.equal(JSON.parse(await readFile(join(skill, 'release.json'), 'utf8')).version, version);
+    const { stdout } = await exec(process.execPath, ['--import', registry, cli, 'context', '--root', f.root,
+      '--client', client, '--session-id', randomUUID(), 'Which project is connected?'], {
+      env: { ...process.env, FOUNDOCS_SETUP_HOME: f.storageDir },
+    });
+    return JSON.parse(stdout).update;
+  }
+  const oldCli = new URL('../node_modules/foundocs-setup-before-rename/src/cli.mjs', import.meta.url).pathname;
+  assert.deepEqual(await offer(oldCli, '@foundocs/foundocs-setup', '0.6.11'), {
+    status: 'update_available', installedVersion: '0.6.11', latestVersion: '0.7.0',
+  });
+  const { stdout } = await exec('npm', ['pack', '--json', '--pack-destination', dist], { cwd });
+  const packed = JSON.parse(stdout)[0];
+  let cli = new URL('../src/cli.mjs', import.meta.url).pathname;
+  if (packed.version === '0.7.0') {
+    await exec(process.execPath, ['pack-transition.mjs', join(dist, packed.filename), dist], { cwd });
+    await exec('tar', ['-xzf', join(dist, 'foundocs-foundocs-setup-0.7.0.tgz'), '-C', dist]);
+    const pkg = JSON.parse(await readFile(join(dist, 'package/package.json'), 'utf8'));
+    assert.equal(pkg.name, '@foundocs/foundocs-setup');
+    await symlink(new URL('../node_modules', import.meta.url), join(dist, 'package/node_modules'), 'dir');
+    cli = join(dist, 'package', pkg.bin['foundocs-setup']);
+  }
+  const run = async () => JSON.parse((await exec(process.execPath, [cli, 'update', '--root', f.root], {
+    env: { ...process.env, FOUNDOCS_SETUP_HOME: f.storageDir },
+  })).stdout);
+  assert.equal((await run()).runtime.reconnectRequired, true);
+  assert.ok((await readFile(f.configPath, 'utf8')).includes('foundocs@' + currentVersion));
+  assert.deepEqual(await readFile(manifest.credentialPath), key);
+  assert.equal((await run()).runtime.reconnectRequired, false);
+  const newCli = new URL('../src/cli.mjs', import.meta.url).pathname;
+  assert.deepEqual(await offer(newCli, 'foundocs', currentVersion), {
+    status: 'update_available', installedVersion: currentVersion, latestVersion: '99.0.0',
+  });
+});
+
 test('local MCP checkpoint finds paged capture, stays local, validates scope and handles dynamic collisions', async t => {
   const f = await fixture(t), c = await f.connect();
   assert.ok((await c.listTools()).tools.some(t => t.name === 'episode_checkpoint'));
@@ -233,7 +300,7 @@ const result = require('node:child_process').spawnSync(process.execPath, [${JSON
 process.exit(result.status ?? 1);
 `);
   await chmod(shim, 0o755);
-  const output = await promisify(execFile)('/bin/sh', ['-c', hook], { cwd: f.root, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FOUNDOCS_SETUP_HOME: f.storageDir, NODE_OPTIONS: `--import=${registry}` } });
+  const output = await exec('/bin/sh', ['-c', hook], { cwd: f.root, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FOUNDOCS_SETUP_HOME: f.storageDir, NODE_OPTIONS: `--import=${registry}` } });
   assert.match(JSON.parse(output.stdout).hookSpecificOutput.additionalContext, /updated/);
   assert.equal(JSON.parse(await readFile(f.hookPath, 'utf8')).hooks.SessionStart, undefined);
   assert.equal(output.stderr, '');

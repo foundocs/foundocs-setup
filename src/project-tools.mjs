@@ -14,6 +14,28 @@ export async function connectProjectClient(root, binding, clientName, storage) {
   return openToolSession({ ...manifest, updateStorage: dirname(dirname(directory)) });
 }
 
+async function projectBinding(rootPath) {
+  const root = await canonicalRoot(rootPath);
+  const binding = parseJson(await textFile(join(root, 'foundocs.json')), 'foundocs.json');
+  if (!binding?.project_id) throw new SetupError('input', 'A bound project root is required.');
+  return { root, binding };
+}
+
+export async function openProject(rootPath, { client = 'codex', storageDir } = {}) {
+  const { root, binding } = await projectBinding(rootPath);
+  const session = await connectProjectClient(root, binding, client, storageDir);
+  return {
+    listTools: () => session.listTools(),
+    callTool(name, args = {}) {
+      if (args.project_id !== undefined && args.project_id !== binding.project_id) {
+        throw new SetupError('input', 'Tool input must match the project_id in foundocs.json.');
+      }
+      return session.callTool({ name, arguments: { ...args, project_id: binding.project_id } });
+    },
+    close: () => session.close(),
+  };
+}
+
 function resultBody(result) {
   if (result.isError || result.structuredContent?.ok === false) process.exitCode = 1;
   return result.structuredContent ?? result.content;
@@ -37,9 +59,7 @@ async function context(client, available, projectId, question) {
 
 export async function projectTools(operation, argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: operation === 'context', options: { root: { type: 'string' }, name: { type: 'string' }, storage: { type: 'string' }, client: { type: 'string' }, 'session-id': { type: 'string' } } });
-  const root = await canonicalRoot(values.root ?? '');
-  const binding = parseJson(await textFile(join(root, 'foundocs.json')), 'foundocs.json');
-  if (!binding?.project_id) throw new SetupError('input', 'A bound project root is required.');
+  const { root, binding } = await projectBinding(values.root ?? '');
   if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
     throw new SetupError('input', 'Provide a project question.');
   }

@@ -237,7 +237,8 @@ const PRE_EPISODE_RUNTIME_ENV = ['FOUNDOCS_SETUP_HOME', 'FOUNDOCS_API_KEY', 'FOU
 export const RUNTIME_ENV = [PRE_EPISODE_RUNTIME_ENV[0], 'FOUNDOCS_EPISODES', ...PRE_EPISODE_RUNTIME_ENV.slice(1)];
 
 export function portableTransport(projectId, version = PACKAGE_VERSION, client = 'codex') {
-  const stdio = { command: 'npx', args: ['--yes', `@foundocs/foundocs-setup@${version}`, 'mcp', '--project-id', projectId] };
+  const packageName = newer('0.7.0', version) ? '@foundocs/foundocs-setup' : 'foundocs';
+  const stdio = { command: 'npx', args: ['--yes', `${packageName}@${version}`, 'mcp', '--project-id', projectId] };
   if (client === 'gemini') return stdio;
   if (client === 'claude') return { type: 'stdio', ...stdio };
   return { ...stdio, env_vars: [...RUNTIME_ENV], startup_timeout_sec: 60 };
@@ -248,7 +249,7 @@ function transportOf(server) { return server && { command: server.command, args:
 export function portableVersion(server, projectId, client = 'codex') {
   if (!plainObject(server) || server.command !== 'npx' || !Array.isArray(server.args) || server.args.length !== 5) return null;
   if (server.cwd !== undefined || server.env !== undefined || server.url !== undefined || server.headersHelper !== undefined) return null;
-  const version = /^@foundocs\/foundocs-setup@((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(server.args[1])?.[1];
+  const version = /^(?:foundocs|@foundocs\/foundocs-setup)@((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/.exec(server.args[1])?.[1];
   if (!version || !sameConfig(transportOf(server), transportOf(portableTransport(projectId, version, client)))) return null;
   if (client === 'gemini') {
     if (newer('0.6.0', version) || !sameConfig(server, portableTransport(projectId, version, client))) return null;
@@ -974,7 +975,7 @@ export async function doctor(rootPath, options = {}) {
       const ownedTransport = await recordedTransport(root, directory, manifest);
       const legacyServer = server ?? servers?.[legacy.name];
       if (!ownedTransport || !sameConfig(oldTransportOf(legacyServer, manifest.client), ownedTransport) || unsafeLegacyOverrides(legacyServer, manifest.client)) fail('diagnostic', 'MCP configuration differs from the recorded transport. Resolve the configuration conflict before retrying.');
-      fail('diagnostic', 'This installation uses a machine-specific transport. Run foundocs-setup migrate --root with this exact root; no new connection code is needed.');
+      fail('diagnostic', 'This installation uses a machine-specific transport. Run foundocs migrate --root with this exact root; no new connection code is needed.');
     }
     const { resolveRuntime } = await import('./runtime.mjs');
     await resolveRuntime(manifest.projectId, { ...options, cwd: root });

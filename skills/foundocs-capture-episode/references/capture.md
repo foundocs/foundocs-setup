@@ -1,6 +1,6 @@
 # Record a Foundocs episode
 
-Use the installed skill helper with the trusted project root and its client (`gemini` for both Gemini CLI and Antigravity). In the npm package the equivalent command is `foundocs-setup episode record` with the same arguments. Pass JSON on stdin. The helper uses the bound project's pinned CLI and its scoped credentials.
+Use the installed skill helper with the trusted project root and its client (`gemini` for both Gemini CLI and Antigravity). In the npm package the equivalent command is `foundocs episode record` with the same arguments. Pass JSON on stdin. The helper uses the bound project's pinned CLI and its scoped credentials.
 
 ```sh
 node PATH_TO_THIS_SKILL/scripts/record.mjs --root ABSOLUTE_ROOT --client HOST < input.json

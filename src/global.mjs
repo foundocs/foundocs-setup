@@ -91,7 +91,7 @@ async function prepareHost(input, dir) {
   }[client];
   if (!isAbsolute(configHome)) fail('Client configuration must have an absolute location.');
   const name = serverName(workspaceId);
-  const args = ['--yes', '@foundocs/foundocs-setup@' + version, 'mcp-global', '--client', client, '--workspace', workspaceId, '--storage', dirname(dir)];
+  const args = ['--yes', 'foundocs@' + version, 'mcp-global', '--client', client, '--workspace', workspaceId, '--storage', dirname(dir)];
   const configPath = {
     gemini: join(configHome, 'settings.json'),
     codex: join(configHome, 'config.toml'),
@@ -107,7 +107,7 @@ async function prepareHost(input, dir) {
     const oldPackage = configured.args?.[1];
     const oldArgs = [...args];
     oldArgs[1] = oldPackage;
-    if (configured.command !== 'npx' || !/^@foundocs\/foundocs-setup@\d+\.\d+\.\d+$/.test(oldPackage) ||
+    if (configured.command !== 'npx' || !/^(?:foundocs|@foundocs\/foundocs-setup)@\d+\.\d+\.\d+$/.test(oldPackage) ||
         !isDeepStrictEqual(configured.args, oldArgs) || Object.keys(configured).some(key => !['command', 'args', 'type'].includes(key)) ||
         (configured.type && configured.type !== 'stdio')) fail('Conflicting user MCP entry: ' + name);
     if (oldPackage !== args[1]) {

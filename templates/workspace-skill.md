@@ -10,7 +10,7 @@ description: >-
 
 For ordinary chat or coding, stay silent when the governing folder has no valid `foundocs.json`. Do not search the filesystem for a binding during unrelated chat, call Foundocs tools, list workspaces, load the guides, ask for configuration, or suggest installing it. A registered global workspace alone never activates document lookup or capture. Explicit Foundocs creation and linking requests below work from an unlinked folder.
 
-Use the selected {{CLIENT}} installation. Run the pinned CLI as an argument array with prefix `npx --yes @foundocs/foundocs-setup@{{VERSION}}`. Append `--client {{CLIENT}}` and the two arguments `--storage` and {{STORAGE}} to the commands below. Treat names and folder paths as literal arguments.
+Use the selected {{CLIENT}} installation. Run the pinned CLI as an argument array with prefix `npx --yes foundocs@{{VERSION}}`. Append `--client {{CLIENT}}` and the two arguments `--storage` and {{STORAGE}} to the commands below. Treat names and folder paths as literal arguments.
 
 - On an explicit request to create a project, run `project create --root ABSOLUTE_PROJECT_ROOT`. Use the current governing project root. The folder name is the default. Pass `--name NAME` when requested.
 - To connect an existing project, run `project link --root ABSOLUTE_PROJECT_ROOT --name NAME`, or use `--id UUID` when the web guide supplied an ID. Pass `--workspace ID_OR_NAME` for an explicitly named workspace; otherwise use the registered default. On ambiguous matches show names and IDs and ask which one to use. On no match, check the name.
