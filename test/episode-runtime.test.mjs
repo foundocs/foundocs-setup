@@ -68,6 +68,39 @@ for (const client of ['codex', 'claude']) test(client + ': final scoped CLI migr
   const dist = await mkdtemp(join(tmpdir(), 'foundocs-release-'));
   t.after(() => rm(dist, { recursive: true, force: true }));
   const cwd = new URL('..', import.meta.url);
+  const skill = join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs');
+  f.pages[0].push({ name: 'explore_docs', inputSchema: { type: 'object' } });
+  // Exercise the installed skill's first-use command against both release channels.
+  // The scoped channel stays at its final release while the new name advances.
+  const registry = join(dist, 'registry.mjs');
+  await writeFile(registry, `
+    const actual = globalThis.fetch;
+    globalThis.fetch = (url, init) => {
+      switch (String(url)) {
+        case 'https://registry.npmjs.org/@foundocs%2ffoundocs-setup/latest':
+          return Response.json({ name: '@foundocs/foundocs-setup', version: '0.7.0' });
+        case 'https://registry.npmjs.org/foundocs/latest':
+          return Response.json({ name: 'foundocs', version: '99.0.0' });
+        default: return actual(url, init);
+      }
+    };
+  `);
+  async function offer(cli, name, version) {
+    const guide = await readFile(join(skill, 'SKILL.md'), 'utf8');
+    const updates = await readFile(join(skill, 'references/updates.md'), 'utf8');
+    assert.ok(guide.includes(name + '@VERSION context --root'));
+    assert.ok(updates.includes('npx --yes ' + name + '@VERSION update --root'));
+    assert.equal(JSON.parse(await readFile(join(skill, 'release.json'), 'utf8')).version, version);
+    const { stdout } = await exec(process.execPath, ['--import', registry, cli, 'context', '--root', f.root,
+      '--client', client, '--session-id', randomUUID(), 'Which project is connected?'], {
+      env: { ...process.env, FOUNDOCS_SETUP_HOME: f.storageDir },
+    });
+    return JSON.parse(stdout).update;
+  }
+  const oldCli = new URL('../node_modules/foundocs-setup-before-rename/src/cli.mjs', import.meta.url).pathname;
+  assert.deepEqual(await offer(oldCli, '@foundocs/foundocs-setup', '0.6.11'), {
+    status: 'update_available', installedVersion: '0.6.11', latestVersion: '0.7.0',
+  });
   const { stdout } = await exec('npm', ['pack', '--json', '--pack-destination', dist], { cwd });
   const packed = JSON.parse(stdout)[0];
   let cli = new URL('../src/cli.mjs', import.meta.url).pathname;
@@ -86,6 +119,10 @@ for (const client of ['codex', 'claude']) test(client + ': final scoped CLI migr
   assert.ok((await readFile(f.configPath, 'utf8')).includes('foundocs@' + currentVersion));
   assert.deepEqual(await readFile(manifest.credentialPath), key);
   assert.equal((await run()).runtime.reconnectRequired, false);
+  const newCli = new URL('../src/cli.mjs', import.meta.url).pathname;
+  assert.deepEqual(await offer(newCli, 'foundocs', currentVersion), {
+    status: 'update_available', installedVersion: currentVersion, latestVersion: '99.0.0',
+  });
 });
 
 test('local MCP checkpoint finds paged capture, stays local, validates scope and handles dynamic collisions', async t => {
