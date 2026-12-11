@@ -42,9 +42,9 @@ async function saveState(path, state) {
   } finally { await rm(temporary, { force: true }); }
 }
 
-export async function latestRelease(fetcher) {
+export async function latestRelease(fetcher, timeoutMs = 5000) {
   const response = await fetcher(ENDPOINT, {
-    headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(5000),
+    headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok || !response.body) throw new Error('Registry unavailable');
   const reader = response.body.getReader();
@@ -79,7 +79,7 @@ export async function checkSessionUpdate(storageDir, sessionId, installedVersion
       if (error.code === 'EEXIST') return { status: 'already_checked' };
       throw error;
     }
-    const { version } = await latestRelease(fetch);
+    const { version } = await latestRelease(fetch, 1200);
     return newer(version, installedVersion)
       ? { status: 'update_available', installedVersion, latestVersion: version }
       : { status: 'up_to_date' };

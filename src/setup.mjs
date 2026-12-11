@@ -1,3 +1,5 @@
+import packageInfo from '../package.json' with { type: 'json' };
+import { installLauncher } from './launcher.mjs';
 import { constants } from 'node:fs';
 import { access, chmod, lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -15,7 +17,7 @@ import { newer } from '../skills/foundocs/scripts/check-update.mjs';
 import { episodeDiagnostics } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
 
 const exec = promisify(execFile);
-const PACKAGE_VERSION = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
+const PACKAGE_VERSION = packageInfo.version;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const START = '<!-- foundocs:setup:start -->';
 const END = '<!-- foundocs:setup:end -->';
@@ -771,6 +773,7 @@ export async function updateInstallation(rootPath, options = {}) {
       fail('preflight', 'A newer skill release is already installed. Use that release or newer; downgrades are not applied.');
     }
     const skills = await skillPlan(root, manifest.client, directory, manifest.projectId);
+    await installLauncher(dirname(dirname(directory)));
     const skillEntries = [...await skillInstructionEntries(root, manifest, false), ...skills.entries];
     if (manifest.client === 'gemini') {
       if (manifest.runtimeVersion && newer(manifest.runtimeVersion, PACKAGE_VERSION)) fail('preflight', 'A newer runtime is already installed.');
@@ -849,6 +852,7 @@ export async function updateSkills(rootPath, options = {}) {
     }
     const skills = await skillPlan(root, manifest.client, directory, manifest.projectId);
     const entries = [...await skillInstructionEntries(root, manifest, oldFormat), ...skills.entries];
+    await installLauncher(dirname(dirname(directory)));
     await stageSkills(skills);
     let changes;
     try { changes = await applyProjectChanges(root, directory, entries); await finishSkills(skills); }
@@ -899,6 +903,7 @@ export async function install(rootPath, rawInput, options = {}) {
     if (input.client === 'codex') {
       try { bridgeSource = await readFile(BRIDGE_SOURCE, 'utf8'); } catch { fail('preflight', 'The packaged authentication adapter is missing. Reinstall the published package. No code was exchanged.'); }
     }
+    await installLauncher(base);
     const client = await (options.probeClient ?? probeClient)(input.client);
     const credentialBefore = await textFile(credentialPath);
     let saved;

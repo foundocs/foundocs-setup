@@ -88,7 +88,7 @@ for (const client of ['codex', 'claude']) test(client + ': final scoped CLI migr
   async function offer(cli, name, version) {
     const guide = await readFile(join(skill, 'SKILL.md'), 'utf8');
     const updates = await readFile(join(skill, 'references/updates.md'), 'utf8');
-    assert.ok(guide.includes(name + '@VERSION context --root'));
+    assert.ok(guide.includes(name === 'foundocs' ? '/bin/foundocs" ' + version + ' context --root' : name + '@VERSION context --root'));
     assert.ok(updates.includes('npx --yes ' + name + '@VERSION update --root'));
     assert.equal(JSON.parse(await readFile(join(skill, 'release.json'), 'utf8')).version, version);
     const { stdout } = await exec(process.execPath, ['--import', registry, cli, 'context', '--root', f.root,

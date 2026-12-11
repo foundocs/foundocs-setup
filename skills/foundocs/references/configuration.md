@@ -10,7 +10,7 @@ Use the pinned CLI and its private authentication helper. FOUNDOCS_API_KEY is a 
 
 ## Antigravity CLI
 
-Use `--client gemini` and the installed release pin. If `agy -p` cannot obtain terminal approval, repeat the lookup interactively with `agy`. If `npx` reports a registry DNS error, check terminal network access to the npm registry. After the CLI starts, it also needs access to the configured Foundocs endpoint. Verify the connection with `get_project_context` and compare the returned project ID with the governing binding.
+Use `--client gemini` and the installed release pin. If `agy -p` cannot obtain terminal approval, repeat the lookup interactively with `agy`. If the pinned launcher reports a missing Node or runtime, rerun the pinned update using an installed Node. A lookup needs access to the configured Foundocs endpoint. Verify the connection with `get_project_context` and compare the returned project ID with the governing binding.
 
 ## Tool response errors
 

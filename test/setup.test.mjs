@@ -355,7 +355,8 @@ for (const client of ['codex', 'claude']) test(`${client}: packaged skill instal
   const f = await fixture(t, client);
   const directory = join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills', 'foundocs');
   await install(f.root, f.input, f.options);
-  for (const name of ['SKILL.md', 'references/dreaming.md']) assert.equal(await readFile(join(directory, name), 'utf8'), await readFile(new URL(`../skills/foundocs/${name}`, import.meta.url), 'utf8'));
+  for (const name of ['SKILL.md', 'references/dreaming.md']) assert.equal(await readFile(join(directory, name), 'utf8'), (await readFile(new URL(`../skills/foundocs/${name}`, import.meta.url), 'utf8'))
+      .replaceAll('{{CLI_VERSION}}', JSON.parse(await readFile(join(directory, 'release.json'), 'utf8')).version));
   assert.equal((await doctor(f.root, f.options)).ok, true);
   const edited = '# My customized Foundocs skill\n';
   await writeFile(join(directory, 'SKILL.md'), edited);

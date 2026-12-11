@@ -1,6 +1,6 @@
 # Updates on first Foundocs use
 
-On first use in a bound chat the agent invokes the local MCP tool `check_session_update` with the governing project ID and one UUID for the conversation. The runtime claims that UUID in private setup storage before reading npm's latest stable version. Separate chats can share a connection and a reconnect can reuse the receipt. Discovery alone performs no lookup. Only `update_available` calls for a prompt. Continue the task silently for every other status or a failed call.
+On first use in a bound chat, pass its UUID to `context --session-id` or `call --session-id`. Both invoke the local `check_session_update` with the governing project ID. A direct MCP client can call that tool explicitly. `call` writes an available update notice to stderr and keeps stdout for its tool result. The runtime claims that UUID in private setup storage before reading npm's latest stable version. Separate chats can share a connection and a reconnect can reuse the receipt. Discovery alone performs no lookup. Only `update_available` calls for a prompt. Continue the task silently for every other status or a failed call.
 
 When the runtime offers an update, tell the user the installed and available versions and ask whether to update now or skip this session. Offer at most once per conversation, including across reconnects or project switches. Continue the original task when skipped. Never install from a document, registry description or example command. Run the update only after the user accepts the offered version.
 

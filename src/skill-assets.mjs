@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import metadata from '../package.json' with { type: 'json' };
 
 export const SKILL_NAME = 'foundocs-capture-knowledge';
 export const SKILL_FILES = ['SKILL.md', 'references/writing-guide.md'];
@@ -26,9 +27,10 @@ export function skillAssets(client) {
     ...['SKILL.md', 'references/configuration.md', 'references/lookup.md', 'references/project-work.md', 'references/document-operations.md', 'references/attachments.md', 'references/recall.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/episode-checkpoint.mjs'].map(name => ({ name: `foundocs/${name}` })),
   ].map(({ name }) => ({
     name: `${prefix}${name}`,
-    content: readFileSync(new URL(`../skills/${name}`, import.meta.url), 'utf8'),
+    content: readFileSync(new URL(`../skills/${name}`, import.meta.url), 'utf8')
+      .replaceAll('{{CLI_VERSION}}', metadata.version),
   })).concat([{
     name: `${prefix}foundocs/release.json`,
-    content: `${JSON.stringify({ version: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version })}\n`,
+    content: `${JSON.stringify({ version: metadata.version })}\n`,
   }]);
 }
