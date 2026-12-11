@@ -5,7 +5,7 @@
 Use the version recorded in the installed Foundocs skill's release.json. From the governing root, for example:
 
 ```sh
-npx --yes @foundocs/foundocs-setup@0.6.10 context --client codex --root "$PWD" "What is this project?"
+npx --yes @foundocs/foundocs-setup@0.6.11 context --client codex --root "$PWD" "What is this project?"
 ```
 
 The command returns source passages and a task ID for retrieval feedback. It shares the remote HTTP client, scoped credentials and local operations with the host adapter. Shell calls run in the CLI process without starting a stdio server. Use the matching host for a workspace installation. The entry skill links to individual guides for other workflows.
