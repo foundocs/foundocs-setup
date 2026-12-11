@@ -18,9 +18,15 @@ Use the pinned CLI's `episode record --root ABSOLUTE_PATH --client CLIENT` with 
 
 A new connection offers an initial sync when the local folder contains project work and the bound Foundocs project has no documents, including archived ones. Accepting opens the review. You can also ask “Foundocs 초기 동기화 해줘” to preview existing documents and knowledge supported by the repository. The local review shows destination folders, sources and the Markdown that will be uploaded. Uncheck individual files or entire folders, then approve in the browser or in chat. Both use the same selection. Existing destinations are skipped, and failed documents can be retried together.
 
-## Gemini CLI
+## Gemini CLI and Antigravity
 
-Choose **Gemini CLI · Antigravity** for either host. Setup 0.6.6 installs shared project skills under `.agents/skills/` and preserves host MCP settings. For a global install, both clients receive the workspace skill in their user skill directories. From the bound folder, use `npx --yes @foundocs/foundocs-setup@0.6.6 tools --root /absolute/project` to discover tools and `call --root /absolute/project --name get_project_context` with the bound project ID in JSON on stdin. To upgrade an existing installation, run the current installer’s update command. Existing MCP registrations are preserved.
+Choose **Gemini CLI · Antigravity** for either host. Setup installs shared project skills under `.agents/skills/` and preserves host MCP settings. For a global install, both clients receive the workspace skill in their user skill directories. Both hosts use `--client gemini` for Foundocs commands. Use the version in the installed `.agents/skills/foundocs/release.json`. From the bound folder, start Antigravity and ask a project question:
+
+```sh
+agy -p '/foundocs What is this project? Cite the Foundocs document you used.'
+```
+
+The skill runs the pinned CLI in the terminal. If print mode requests command approval, run `agy` interactively and approve the displayed lookup. If npm reports `ENOTFOUND` for the registry, check terminal network access to the npm registry. The lookup also needs access to the configured Foundocs endpoint. For a connection check, ask the skill to call `get_project_context` and verify the returned project ID against `foundocs.json`. To upgrade an existing installation, run the current installer’s update command. Existing MCP registrations are preserved.
 
 ## Discussion capture and Dreaming
 

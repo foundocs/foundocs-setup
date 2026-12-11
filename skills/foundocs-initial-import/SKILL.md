@@ -33,7 +33,7 @@ Run the setup CLI version that shipped this skill (from the adjacent `foundocs/r
 npx --yes @foundocs/foundocs-setup@VERSION initial-import review --client codex --root "/absolute/project" < "/private/draft.json"
 ```
 
-Use `claude` for Claude or `gemini` for Gemini CLI. If the installation uses a custom private storage location, pass its existing `--storage` value. Share the printed loopback review URL with the user. Keep the process running while they review. The HTML tree includes the exact body and source of each upload, with checkboxes for files and directories. Selection changes are saved to the running review immediately.
+Use `claude` for Claude or `gemini` for Gemini CLI and Antigravity. If the installation uses a custom private storage location, pass its existing `--storage` value. Share the printed loopback review URL with the user. Keep the process running while they review. The HTML tree includes the exact body and source of each upload, with checkboxes for files and directories. Selection changes are saved to the running review immediately.
 
 - **Web approval:** the user clicks the import button. The running process uploads immediately through the bound MCP bridge. The page shows progress, per-document outcomes and retryable failures.
 - **Chat approval:** only after an explicit approval of this review, run the same CLI with `initial-import approve --url "REVIEW_URL"`. It uses the current saved web selection. For an approval such as “import everything selected except guides”, append `--exclude docs/guides` (repeatable; exact file or directory). If the requested target is unclear, resolve it before approving. Never add items or change content after approval. A changed draft needs a fresh preview.

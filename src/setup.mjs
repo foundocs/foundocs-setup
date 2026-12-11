@@ -723,7 +723,7 @@ export async function planBoundSkills(root, client, directory, assets) {
 }
 
 function skillsInstalled(client) {
-  if (client === 'gemini') return { status: 'installed', hostVerification: 'required', next: 'Open the project in Gemini CLI or Antigravity. Follow the installed foundocs skill to call get_project_context using the tool CLI.' };
+  if (client === 'gemini') return { status: 'installed', hostVerification: 'required', next: 'Open the project in Gemini CLI or Antigravity. Use the installed foundocs skill with --client gemini to call get_project_context and verify the returned project ID.' };
   return { status: 'installed', hostVerification: 'required', next: 'Review and trust the UserPromptSubmit and Stop hooks in the host (Codex: /hooks). Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
 }
 
