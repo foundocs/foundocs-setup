@@ -8,6 +8,10 @@ If that exact file is missing, malformed, or lacks a valid project_id, stop all 
 
 Use the pinned CLI and its private authentication helper. FOUNDOCS_API_KEY is a supported scoped process-environment alternative. Never read, print, commit or copy credentials into reports, memories, prompts, AGENTS.md or the project configuration.
 
+## Antigravity CLI
+
+Use `--client gemini` and the installed release pin. If `agy -p` cannot obtain terminal approval, repeat the lookup interactively with `agy`. If `npx` reports a registry DNS error, check terminal network access to the npm registry. After the CLI starts, it also needs access to the configured Foundocs endpoint. Verify the connection with `get_project_context` and compare the returned project ID with the governing binding.
+
 ## Tool response errors
 
 `OUTPUT_VALIDATION_ERROR` means a tool response does not match its advertised output schema; `INVALID_REMOTE_RESPONSE` means the MCP result is malformed. Check the server tool contract and runtime version. These errors do not establish an authentication failure: do not rotate keys, switch projects or repeat unchanged requests as a remedy. Another read tool in the same configured project may still work. Authentication (`UNAUTHENTICATED`), authorization (`FORBIDDEN`) and project-configuration errors still follow the stop rules above. Never bypass a denial with another tool or key.

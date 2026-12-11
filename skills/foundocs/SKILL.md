@@ -5,7 +5,7 @@ description: Answer questions from a bound Foundocs project, consult project rul
 
 # Foundocs
 
-Use the governing project root and its adjacent FOUNDOCS.md. Run the CLI pinned in this skill's release.json. Substitute that version, the absolute root and the host (codex, claude or gemini) below. Retain the installation's custom storage option when applicable.
+Use the governing project root and its adjacent FOUNDOCS.md. Run the CLI pinned in this skill's release.json. Substitute that version, the absolute root and the client below (codex for Codex, claude for Claude Code, gemini for Gemini CLI and Antigravity). Retain the installation's custom storage option when applicable.
 
 For a project question, get supporting passages in one command:
 

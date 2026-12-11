@@ -22,7 +22,8 @@ test('Gemini installs beside existing project settings, retries, detects conflic
   const options = { storageDir: join(base, 'private'), probeClient: async () => ({}), diagnose: async () => ({}),
     fetch: async () => { exchanges++; return Response.json({ value: 'test-installation-key', projectId, workspaceId }); } };
   const first = await install(root, input, options);
-  assert.match(first.skills.next, /Gemini CLI/);
+  assert.match(first.skills.next, /Gemini CLI or Antigravity/);
+  assert.match(first.skills.next, /--client gemini/);
   assert.match(first.next, /initial-import offer/);
   const installed = await readFile(path, 'utf8');
   assert.equal(installed, original);
