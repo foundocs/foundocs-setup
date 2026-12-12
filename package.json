@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Move to foundocs for CLI commands, agent skills and JavaScript imports. Update your connection to switch the managed pin."
+    "summary": "Run project tools through a pinned local launcher and check for session updates alongside the first call."
   },
   "type": "module",
   "bin": {

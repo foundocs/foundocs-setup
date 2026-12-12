@@ -11,7 +11,7 @@ npx foundocs doctor --root "$PWD"
 npx foundocs context --client codex --root "$PWD" "How does this project handle releases?"
 ```
 
-Use `--client gemini` for Gemini CLI and Antigravity. Run `npx foundocs --help` for all commands.
+Use `--client gemini` for Gemini CLI and Antigravity. The installed skill includes the pinned launcher command for `context`, `tools` and `call`. The launcher uses the Node executable selected at install time. If that Node is removed, run the pinned package’s `update --root` using an installed Node (for a global install, run `workspace update` with its original client and storage). Short, non-sensitive tool inputs can use `--json`; use stdin for large or sensitive JSON. `call --session-id UUID` checks for an update on first use, with any notice on stderr. Run `npx foundocs --help` for all commands.
 
 ## Use from JavaScript
 

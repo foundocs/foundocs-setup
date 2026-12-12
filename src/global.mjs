@@ -1,3 +1,5 @@
+import packageInfo from '../package.json' with { type: 'json' };
+import { installLauncher } from './launcher.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, unlink } from 'node:fs/promises';
@@ -10,7 +12,7 @@ import { readCredential } from './auth.mjs';
 import { skillAssets } from './skill-assets.mjs';
 import { SetupError, atomicWrite, canonicalRoot, checkGitRoot, exchange, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
 
-const version = JSON.parse(await readFile(new URL('../package.json', import.meta.url))).version;
+const version = packageInfo.version;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const json = value => JSON.stringify(value, null, 2) + '\n';
@@ -162,6 +164,7 @@ async function prepareHost(input, dir) {
     }
   }
   return async () => {
+    await installLauncher(dirname(dir));
     for (const { path, content } of guides) {
       await mkdir(dirname(path), { recursive: true, mode: 0o700 });
       await atomicWrite(path, content);
@@ -264,8 +267,12 @@ export async function bindProject(action, args, options = {}) {
     if (pending && (action !== 'create' || pending.workspaceId !== ws.id || pending.client !== args.client || pending.name !== name || pending.previous !== previous)) {
       throw new SetupError('recovery', 'Resume the interrupted project creation with its original target.', { workspaceId: pending.workspaceId, name: pending.name, client: pending.client });
     }
-    const prepareSkills = async () => planBoundSkills(root, args.client,
-      join(dir, 'skills-' + args.client + '-' + digest(root)), await workspaceSkills(args.client));
+    const prepareSkills = async () => {
+      const apply = await planBoundSkills(root, args.client,
+        join(dir, 'skills-' + args.client + '-' + digest(root)), await workspaceSkills(args.client));
+      await installLauncher(dirname(dir));
+      return apply;
+    };
     if (binding) {
       const current = catalog.projects.find(item => item.id === binding.project_id);
       if (current && (!binding.workspace_id || binding.workspace_id === ws.id) && (current.id === project?.id || (action === 'create' && current.name === name))) {

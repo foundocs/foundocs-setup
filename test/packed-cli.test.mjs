@@ -69,6 +69,7 @@ test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs
   const modules = join(base, 'node_modules');
   await mkdir(modules);
   await symlink(extracted, join(modules, 'foundocs'), 'dir');
+  const packageVersion = packed.version;
   const cli = join(extracted, 'src/cli.mjs');
   const probes = join(base, 'probes'); await mkdir(probes);
   for (const client of ['codex', 'claude']) await writeFile(join(probes, client), probeScript, { mode: 0o755 });
@@ -76,7 +77,9 @@ test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs
   await writeFile(blockNetwork, "globalThis.fetch = () => { throw new Error('Network forbidden for offline update'); };\n");
   const registryFixture = join(base, 'registry.mjs');
   await writeFile(registryFixture, `
+const upstream = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
+  if (new URL(url instanceof Request ? url.url : url).hostname === '127.0.0.1') return upstream(url, options);
   if (url !== 'https://registry.npmjs.org/foundocs/latest' ||
       JSON.stringify(options.headers) !== '{"Accept":"application/json"}' ||
       options.body !== undefined || options.redirect !== 'error') throw new Error('Unexpected registry request');
@@ -131,11 +134,14 @@ globalThis.fetch = async (url, options) => {
     for (const name of assetNames) assert.equal(await readFile(join(skillRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-knowledge', name), 'utf8'));
     const foundocsRoot = join(root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs');
     const foundocsAssets = ['SKILL.md', 'references/configuration.md', 'references/documents.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/episode-checkpoint.mjs'];
-    for (const name of foundocsAssets) assert.equal(await readFile(join(foundocsRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs', name), 'utf8'));
+    for (const name of foundocsAssets) {
+      const template = await readFile(join(extracted, 'skills/foundocs', name), 'utf8');
+      assert.equal(await readFile(join(foundocsRoot, name), 'utf8'), template
+        .replaceAll('{{CLI_VERSION}}', packageVersion));
+    }
     const episodeRoot = join(root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs-capture-episode');
     const episodeAssets = ['SKILL.md', 'references/capture.md', 'references/story.md', 'references/recovery.md', 'scripts/record.mjs'];
     for (const name of episodeAssets) assert.equal(await readFile(join(episodeRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-episode', name), 'utf8'));
-    const packageVersion = JSON.parse(await readFile(join(extracted, 'package.json'), 'utf8')).version;
     assert.equal(JSON.parse(await readFile(join(foundocsRoot, 'release.json'), 'utf8')).version, packageVersion);
     const [installationName] = await readdir(join(storage, 'projects'));
     const directory = join(storage, 'projects', installationName);
@@ -169,6 +175,29 @@ globalThis.fetch = async (url, options) => {
           assert.equal(response.structuredContent.data.project.id, ${JSON.stringify(projectId)});
         } finally { await project.close(); }
       `], { cwd: root, env });
+      const launcher = join(storage, 'bin/foundocs');
+      const launchEnv = { PATH: '', npm_config_cache: join(base, 'empty-cache'), NODE_OPTIONS: '--import=' + registryFixture };
+      const call = [packageVersion, 'call', '--root', root, '--client', client, '--name', 'get_project_context',
+        '--session-id', attemptId, '--json', JSON.stringify({ project_id: projectId })];
+      const first = await exec(launcher, call, { cwd: root, env: launchEnv });
+      assert.equal(JSON.parse(first.stdout).data.project.id, projectId);
+      assert.match(first.stderr, /Foundocs update available: .* -> 999\.0\.0/);
+      const second = await exec(launcher, call, { cwd: root, env: launchEnv });
+      assert.equal(second.stdout, first.stdout);
+      assert.equal(second.stderr, '');
+      await assert.rejects(exec(launcher, [...call.slice(0, -1), JSON.stringify({ project_id: workspaceId })],
+        { env: launchEnv }), error => error.code === 1 && JSON.parse(error.stderr).stage === 'input');
+      const nodePin = join(storage, 'cli', packageVersion + '.node');
+      const otherPin = join(storage, 'cli', '0.0.1');
+      // A second installed pin remains selectable after the first Node is removed.
+      await cp(join(storage, 'cli', packageVersion + '.mjs'), otherPin + '.mjs');
+      await cp(nodePin, otherPin + '.node');
+      await writeFile(nodePin, join(base, 'removed node') + '\n');
+      await assert.rejects(exec(launcher, call, { env: launchEnv }), /runtime or Node missing/);
+      assert.equal((await exec(launcher, ['0.0.1', ...call.slice(1)], { env: launchEnv })).stdout, first.stdout);
+      const repair = await command(cli, root, env, 'update');
+      assert.equal(repair.status, 0);
+      assert.equal((await exec(launcher, call, { env: launchEnv })).stdout, first.stdout);
       const question = 'What is "Foundocs"?';
       const answer = await exec(process.execPath, [cli, 'context', '--root', root, '--client', client, question], { cwd: root, env });
       assert.equal(JSON.parse(answer.stdout).result.data.output, 'evidence ' + JSON.stringify(question) + ' /docs');
@@ -256,7 +285,11 @@ globalThis.fetch = async (url, options) => {
     const updated = await command(cli, root, offlineEnv, 'update-skills');
     assert.equal(updated.status, 0); assert.equal(updated.result.status, 'updated'); assert.equal(updated.result.runtime.version, packageVersion);
     assert.ok((await readFile(join(root, 'AGENTS.md'), 'utf8')).includes(`](${skillRelative}/SKILL.md)`));
-    for (const name of foundocsAssets) assert.equal(await readFile(join(foundocsRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs', name), 'utf8'));
+    for (const name of foundocsAssets) {
+      const template = await readFile(join(extracted, 'skills/foundocs', name), 'utf8');
+      assert.equal(await readFile(join(foundocsRoot, name), 'utf8'), template
+        .replaceAll('{{CLI_VERSION}}', packageVersion));
+    }
     assert.equal(JSON.parse(await readFile(join(foundocsRoot, 'release.json'), 'utf8')).version, packageVersion);
     for (const name of episodeAssets) assert.equal(await readFile(join(episodeRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-episode', name), 'utf8'));
     const checkerScript = join(foundocsRoot, 'scripts/check-update.mjs');

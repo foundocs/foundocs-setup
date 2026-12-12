@@ -57,8 +57,16 @@ async function context(client, available, projectId, question) {
   return { taskId, result: resultBody(result) };
 }
 
-export async function projectTools(operation, argv) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: operation === 'context', options: { root: { type: 'string' }, name: { type: 'string' }, storage: { type: 'string' }, client: { type: 'string' }, 'session-id': { type: 'string' } } });
+async function updateNotice(client, tools, projectId, sessionId) {
+  if (!sessionId || !tools.some(tool => tool.name === 'check_session_update')) return;
+  try {
+    const result = await client.callTool({ name: 'check_session_update', arguments: { project_id: projectId, sessionId } });
+    if (result.structuredContent?.status === 'update_available') return result.structuredContent;
+  } catch { /* Update checks are advisory. */ }
+}
+
+export async function projectTools(operation, argv, defaultStorage) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: operation === 'context', options: { ...(operation === 'call' && { json: { type: 'string' } }), root: { type: 'string' }, name: { type: 'string' }, storage: { type: 'string' }, client: { type: 'string' }, 'session-id': { type: 'string' } } });
   const { root, binding } = await projectBinding(values.root ?? '');
   if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
     throw new SetupError('input', 'Provide a project question.');
@@ -66,34 +74,54 @@ export async function projectTools(operation, argv) {
   let args;
   if (operation === 'call') {
     if (!values.name) throw new SetupError('input', 'Provide --name TOOL.');
-    const chunks = [];
-    let bytes = 0;
-    for await (const chunk of process.stdin) {
-      bytes += chunk.length;
-      if (bytes > 16 * 1024 * 1024) throw new SetupError('input', 'Tool input exceeds the size limit.');
-      chunks.push(chunk);
+    let input = values.json;
+    const limit = 16 * 1024 * 1024;
+    if (input === undefined) {
+      const chunks = [];
+      let bytes = 0;
+      for await (const chunk of process.stdin) {
+        bytes += chunk.length;
+        if (bytes > limit) throw new SetupError('input', 'Tool input exceeds the size limit.');
+        chunks.push(chunk);
+      }
+      input = Buffer.concat(chunks).toString('utf8');
+    } else if (Buffer.byteLength(input) > limit) {
+      throw new SetupError('input', 'Tool input exceeds the size limit.');
     }
-    args = parseJson(Buffer.concat(chunks).toString('utf8'), 'tool input');
+    args = parseJson(input, 'tool input');
     if (args?.project_id !== binding.project_id) throw new SetupError('input', 'Tool input must match the project_id in foundocs.json.');
   }
-  const client = await connectProjectClient(root, binding, values.client ?? 'gemini', values.storage);
+  const client = await connectProjectClient(root, binding, values.client ?? 'gemini', values.storage ?? defaultStorage);
   try {
     const { tools } = await client.listTools();
     if (operation === 'context') {
-      const sessionId = values['session-id'];
-      const notice = sessionId && tools.some(tool => tool.name === 'check_session_update')
-        ? client.callTool({ name: 'check_session_update', arguments: { project_id: binding.project_id, sessionId } })
-            .then(result => result.structuredContent).catch(() => undefined)
-        : undefined;
-      const [answer, update] = await Promise.all([context(client, tools, binding.project_id, positionals[0]), notice]);
-      if (update?.status === 'update_available') answer.update = update;
+      const [answer, update] = await Promise.all([
+        context(client, tools, binding.project_id, positionals[0]),
+        updateNotice(client, tools, binding.project_id, values['session-id']),
+      ]);
+      if (update) answer.update = update;
       return answer;
     }
     if (!values.name) return tools.map(tool => tool.name);
     const tool = tools.find(tool => tool.name === values.name);
     if (!tool) throw new SetupError('input', 'Tool unavailable in this project.');
     if (operation === 'tools') return tool;
-    const result = await client.callTool({ name: tool.name, arguments: args });
+    const [result, update] = await Promise.all([
+      client.callTool({ name: tool.name, arguments: args }),
+      tool.name !== 'check_session_update' && updateNotice(client, tools, binding.project_id, values['session-id']),
+    ]);
+    if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
     return resultBody(result);
   } finally { await client.close(); }
+}
+
+export async function runToolCli(operation, args, storage) {
+  try {
+    process.stdout.write(JSON.stringify(await projectTools(operation, args, storage)) + '\n');
+  } catch (error) {
+    const safe = error instanceof SetupError ? { stage: error.stage, message: error.message, ...error.details }
+      : { stage: 'local', message: 'Local operation failed. Check permissions and rerun; existing files and saved credentials are preserved.' };
+    process.stderr.write(JSON.stringify({ ok: false, ...safe }) + '\n');
+    process.exitCode = 1;
+  }
 }
