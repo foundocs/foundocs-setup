@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Run project tools through a pinned local launcher and check for session updates alongside the first call."
+    "summary": "Guide agents to filter episodes by original creator and distinguish document contributors from approvers."
   },
   "type": "module",
   "bin": {
