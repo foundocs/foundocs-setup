@@ -14,23 +14,75 @@ Copy the installation prompt from the Foundocs agent integration into the intend
 | Grok Bot | `grok-bot` | `.foundocs/skills/` |
 | Others (기타) with shell access | `generic` | `.foundocs/skills/` |
 
-The installer reads the prompt's JSON from private stdin and exchanges the one-time code for a credential outside the project. For example, with a temporary file restricted to its owner (mode 0600), run the following and delete the file immediately afterward.
+## Manual setup (직접 세팅)
 
-```sh
-npx foundocs install --root "$PWD" --client grok-bot < private-input.json
+### 1. Get a one-time code or API key
+
+Open **에이전트 설정** in the intended Foundocs project.
+
+- **New installation:** Copy the complete project JSON from the installation prompt. Keep `version` (1), `projectId`, `workspaceId`, `attemptId`, `code`, `exchangeUrl` and `mcpUrl` together. The installer exchanges the one-time code for a credential stored outside the project.
+- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.3 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
+
+Keep keys, codes and installation JSON out of command arguments, shell history, project files and commits.
+
+### 2. Run the installer
+
+From the project root in Bash, set `CLIENT_ID` to `codex`, `claude`, `gemini`, `grok-bot` or `generic`. If the JSON includes `client`, it must match. Run the block, then paste the JSON **on one line** at the hidden prompt and press Enter. The subshell deletes the mode 0600 file on exit, including on installation failure.
+
+```bash
+CLIENT_ID=grok-bot
+(
+  set -e
+  set +x
+  umask 077
+  file=$(mktemp /tmp/foundocs.XXXXXXXX)
+  trap 'rm -f -- "$file"' EXIT
+  chmod 600 "$file"
+  IFS= read -rs -p 'Installation JSON: ' input
+  printf '\n'
+  printf '%s\n' "$input" > "$file"
+  unset input
+  npx foundocs@latest install --root "$PWD" --client "$CLIENT_ID" < "$file"
+)
 ```
 
-Use `install-global --client CLIENT_ID` with version 2 workspace input. Both commands still accept a JSON `client` instead of the flag. If both are present they must match. Never put the code or credential on the command line.
+### 3. Configure the host
 
-Grok Bot and generic installs leave host configuration, hooks and host instruction files alone. Read the skill files in `skills.paths` directly. Run `cliPath` with the returned `cliArgs` to verify the bound project. Project `doctor` checks the skills and runs the pinned CLI to list tools and verify the project ID from `get_project_context`.
+For a fresh 0.7.3 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.3 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
 
-Grok Bot does not automatically read `AGENTS.md`. Save the guidance in `skills.next` in your own project memory or skill. For generic agents, save it wherever the environment persists instructions. For all future project work, check Foundocs documents first, record decisions and reusable learnings, and record one episode when a discussion concludes or work is delivered.
+- **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
+- **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
+- **Gemini CLI / Antigravity:** Use the CLI only. Load `.agents/skills/foundocs/SKILL.md` and use `--client gemini`.
+- **Grok Bot / Others (기타):** Use the CLI only with `--client grok-bot` or `--client generic`. Read `skills.paths` directly under `.foundocs/skills/`. The installer leaves host configuration, hooks and host instruction files alone. Grok Bot does not automatically read `AGENTS.md`. Save `skills.next` in the agent’s persistent project memory or skill. Check Foundocs documents first, record decisions and reusable learnings, and record one episode when a discussion concludes or work is delivered.
+
+For CLI clients, use the pinned launcher in the installed Foundocs skill. Keep the same `CLIENT_ID` as in step 2 and replace `PROJECT_ID` with the bound UUID. For Grok Bot and Others, the installer also returns `cliPath` and `cliArgs` for the last command.
+
+```bash
+launcher="${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs"
+"$launcher" 0.7.3 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
+"$launcher" 0.7.3 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
+"$launcher" 0.7.3 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
+```
+
+### 4. Verify the connection
+
+```sh
+npx foundocs doctor --root "$PWD"
+```
+
+Look for `ok: true` and the expected `diagnostic.projectId`. In Codex or Claude Code, call `get_project_context` through the host’s Foundocs MCP server with the bound `project_id`. Only a successful host call confirms the host connection. For CLI clients, use the `call` above. Confirm the returned project ID matches `foundocs.json`.
+
+If verification fails, check the root, endpoint access and project permissions, then retry `doctor` and the tool call. If the installer saved the credential before failing, rerun step 2 with the same JSON to reuse it. If a code is unusable or a key was lost or exposed, inspect the attempt in **에이전트 설정**, revoke only the affected key if issued, and get a fresh installation prompt. For an API key override, issue a replacement and update the secret manager.
+
+## Switching clients and workspace setup
+
+Use `install-global --client CLIENT_ID` with version 2 workspace input. Both install commands accept a JSON `client` instead of the flag. If both are present they must match.
 
 To switch between `grok-bot` and `generic`, reinstall with the same root, private storage and installation input, changing only the client. The same attempt reuses the key and updates the recorded client. A new attempt exchanges a new code. Both clients share the skills and root `foundocs.json`. The installer creates `FOUNDOCS.md` if missing and replaces only an unchanged installer template. It preserves custom guides. Run `rollback` and resolve any conflicts before switching between host-managed and neutral clients.
 
 Workspace registrations are separate per client. Read the private workspace skill at the returned `skillPath` for either neutral client. Register the target client before relinking a folder.
 
-For an existing connection:
+## Use an existing connection
 
 ```sh
 npx foundocs doctor --root "$PWD"
