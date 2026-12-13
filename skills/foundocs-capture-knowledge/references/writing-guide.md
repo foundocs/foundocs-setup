@@ -6,6 +6,8 @@ Read this guide when a meaningful create or update is needed. The live MCP schem
 
 Write a concise statement of the rule, decision or learning, its scope or application conditions, and evidence. Evidence can be an inspected file or test result, a verified source link, or the date and substance of the user's explicit project statement or instruction. Label uninspected project statements as user-provided context; they do not require code verification. Never portray them as independently verified or add unstated details or reasons. Store basic project context in `learnings`, confirmed choices in `decisions`, and lasting behavioral instructions and preferences in `rules`. Group closely related facts by topic.
 
+For a decision, lead with the current choice and its practical effect. Group related questions and answers, separating later changes from the original agreement. Link to the detailed topic document when available. For presentation choices and existing HTML artifacts, follow [the discussion guide](../../foundocs/references/documents.md#writing-up-a-decision).
+
 Use a title and `tldr` that identify what future work should retrieve, with a few useful user tags. When preserving tags in a full write, copy the returned `userTags` into `tags`. The effective read list `tags` includes an automatic category tag. A user tag with the same spelling remains a user tag. Legacy reads have only authored `tags`. Keep `bodyMarkdown` focused on the knowledge; send metadata through the MCP fields instead of reproducing a local frontmatter/index workflow. Preserve existing metadata unless a meaningful correction is needed.
 
 ## New items

@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Connect Grok Bot and other CLI agents without host configuration and select the installation client with --client."
+    "summary": "Choose a personal bot profile per folder and client, or override the author for one action on supported servers."
   },
   "type": "module",
   "bin": {

@@ -135,6 +135,11 @@ test('AC-26: both clients install the same English skill and references with res
     const prefix = client === 'codex' ? '.agents' : '.claude';
     assert.ok(block.includes(`](${prefix}/skills/foundocs/SKILL.md)`));
     const documents = await readFile(join(f.root, prefix, 'skills/foundocs/references/documents.md'), 'utf8');
+    const references = join(skillRoot, 'references');
+    const attachments = await readFile(join(references, 'attachments.md'), 'utf8');
+    assert.ok(documents.includes('](attachments.md)'));
+    assert.equal(attachments, await readFile(new URL('../skills/foundocs/references/attachments.md', import.meta.url), 'utf8'));
+    assert.equal(documents, await readFile(new URL('../skills/foundocs/references/documents.md', import.meta.url), 'utf8'));
     assert.match(documents, /view: "index"/);
     assert.match(documents, /missing entries do not prove absence/);
     assert.match(documents, /older server lacks index mode/);

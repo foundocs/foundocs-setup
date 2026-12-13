@@ -13,7 +13,7 @@ export async function connectProjectClient(root, binding, clientName, storage) {
   const options = { cwd: root, storageDir: storage };
   const manifest = await resolveRuntime(binding.project_id, options);
   const { directory } = await loadInstallation(root, options);
-  return openToolSession({ ...manifest, updateStorage: dirname(dirname(directory)) });
+  return openToolSession({ ...manifest, botClient: clientName, updateStorage: dirname(dirname(directory)) });
 }
 
 async function projectBinding(rootPath) {

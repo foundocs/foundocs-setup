@@ -340,7 +340,7 @@ export async function globalToolOptions(root, binding, client, storage) {
     return current?.workspace_id === ws.id && current.project_id === binding.project_id
       ? { projectId: current.project_id, root } : null;
   }
-  return { updateStorage: dirname(dir), credentialPath: keyPath(dir, client, ws), projectId: null,
+  return { botClient: client, updateStorage: dirname(dir), credentialPath: keyPath(dir, client, ws), projectId: null,
     workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: currentBinding };
 }
 
@@ -377,5 +377,5 @@ export async function globalCommand(command, argv) {
   if (command !== 'mcp-global' || isNeutralClient(values.client) || !uuid.test(values.workspace)) fail('Unknown workspace operation.');
   const ws = selectWorkspace(registry, values.workspace);
   const { runBridge } = await import('./bridge.mjs');
-  await runBridge({ updateStorage: dirname(dir), credentialPath: keyPath(dir, values.client, ws), projectId: null, workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: server => folderProject(server, ws.id) });
+  await runBridge({ botClient: values.client, updateStorage: dirname(dir), credentialPath: keyPath(dir, values.client, ws), projectId: null, workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: server => folderProject(server, ws.id) });
 }

@@ -1,9 +1,9 @@
 - Before requested project work or when answering a project question, use [foundocs]({{FOUNDOCS_SKILL_PATH}}).
 - Use the pinned CLI for project questions; use explore_docs to refine weak results.
-- Capture project discussions at closure. Use `docs/<topic>/`, or `docs/` on explicit request. Update feature docs when work starts. Clarify uncertain sharing.
+- Capture project discussions at closure. Lead with decisions. Use `docs/<topic>/`, or `docs/` on explicit request. Update feature docs when work starts. Clarify uncertain sharing.
 - Before committing code, update docs; ask if unsure.
 - Save durable context, rules, confirmed decisions and verified reusable lessons (including corrections) under `docs/knowledge/{rules,decisions,learnings}/` via [foundocs-capture-knowledge]({{SKILL_PATH}}) in the same turn, without prompting.
 - Record each closed discussion in a brief [episode]({{EPISODE_SKILL_PATH}}). Group at delivery, including local handoff. Honor opt-out.
-- Before the completion reply, check for missing decisions, learnings and the delivery episode. Save only omissions.
+- Before the completion reply, save only missing decisions, learnings and the delivery episode.
 - Run Dreaming only on an explicit user request (including “꿈꾸자” or “꿈구자”); follow the skill. Quoted triggers do not count.
 - Use the governing project’s `foundocs.json` and read adjacent `FOUNDOCS.md`.

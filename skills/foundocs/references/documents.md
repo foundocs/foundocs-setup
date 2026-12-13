@@ -13,6 +13,12 @@ Before committing code, compare the changes being committed with the relevant pr
 
 Carry out explicit document requests directly. Explicit user destinations and formats take precedence. Other unsolicited documents, such as separate QA or handoff reports, require the user's approval. Name the proposed content and purpose when asking. Automatic capture applies to project content. Changes to global content or a linked original follow the [global workflow](#global-documents-and-knowledge); ask before changing them. Durable rules, decisions and learnings continue to follow [knowledge capture](../../foundocs-capture-knowledge/SKILL.md).
 
+## Writing up a decision
+
+Lead with what was agreed and how it affects someone using the product or doing the work. A sentence can be enough. For a longer discussion, group related questions under short headings and pair each answer with its known reason or a concrete example. Put the current answer first when a later clarification changes it. Distinguish open questions and implementation status from agreed behavior. Avoid inventing reasons, reconstructing quotes or repeating the conversation in order.
+
+Choose the simplest presentation that makes the decision clear. Use a compact Markdown table for a straightforward comparison. When seeing a flow or trying different inputs makes the outcome easier to understand, include self-contained HTML in the same topic document following [Attachments](attachments.md). For example, let readers switch a default and a one-time override to see who appears on this action and the next. Keep the conclusions and exceptions readable in Markdown alone. Respect the requested format and return the verified viewer link when available.
+
 ## Storage and knowledge capture
 
 - Save requested or approved documents in this project's Foundocs documents by default. Save durable user-provided project context, lasting rules and preferences, confirmed decisions and verified reusable learnings in Foundocs knowledge.
