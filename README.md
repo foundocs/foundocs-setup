@@ -21,7 +21,7 @@ Copy the installation prompt from the Foundocs agent integration into the intend
 Open **에이전트 설정** in the intended Foundocs project.
 
 - **New installation:** Copy the complete project JSON from the installation prompt. Keep `version` (1), `projectId`, `workspaceId`, `attemptId`, `code`, `exchangeUrl` and `mcpUrl` together. The installer exchanges the one-time code for a credential stored outside the project.
-- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.3 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
+- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.4 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
 
 Keep keys, codes and installation JSON out of command arguments, shell history, project files and commits.
 
@@ -48,7 +48,7 @@ CLIENT_ID=grok-bot
 
 ### 3. Configure the host
 
-For a fresh 0.7.3 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.3 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
+For a fresh 0.7.4 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.4 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
 
 - **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
 - **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
@@ -59,9 +59,9 @@ For CLI clients, use the pinned launcher in the installed Foundocs skill. Keep t
 
 ```bash
 launcher="${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs"
-"$launcher" 0.7.3 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
-"$launcher" 0.7.3 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
-"$launcher" 0.7.3 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
+"$launcher" 0.7.4 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
+"$launcher" 0.7.4 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
+"$launcher" 0.7.4 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
 ```
 
 ### 4. Verify the connection
@@ -110,6 +110,12 @@ try {
 ```
 
 `openProject` uses the folder's bound project and local credentials. Its `listTools()` and `callTool(name, args)` methods return MCP results. The package also exports `install(root, input)`, `updateInstallation(root)`, `rollback(root)` and `SetupError`.
+
+## Personal bot profiles
+
+On a compatible server, ask your agent to list your bot profiles, then say “Use Dot in this environment” or “Write this episode as Muse just once.” Ask to clear the default to use your own name again. Without a selection, your work keeps its usual attribution.
+
+The `bot_profile` tool stores a default ID under `~/.config/foundocs/bots/` for this account, server, project, folder and client. A single `asBot` override leaves it unchanged. The project and API key remain unchanged.
 
 ## Update an existing connection
 

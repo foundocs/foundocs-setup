@@ -5,6 +5,7 @@ import { Client, StreamableHTTPClientTransport, SdkError, SdkErrorCode, SdkHttpE
 import { Server, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { localImageTool, localSceneTool, uploadLocalImage } from './upload-image.mjs';
+import { botTools, supportsBots, withBots } from './bot-profile.mjs';
 import { readCredential } from './auth.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -75,7 +76,8 @@ function requestError(error, name) {
     { code, retryable, ...(tool ? { tool } : {}), ...(httpStatus !== undefined ? { httpStatus } : {}), ...(remoteCode !== undefined ? { remoteCode } : {}) });
 }
 
-export async function openToolSession({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, folderProject, updateStorage }) {
+export async function openToolSession({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, botClient = client, folderProject, updateStorage }) {
+  let botScope;
   let remote, checkpointRoute = 'remote', checkpointWasLocal = false;
   let argumentDefaults, inventoryRequest;
   const checkpointTool = {
@@ -121,10 +123,13 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
     const key = await readCredential(credentialPath, projectId, workspaceId);
     const next = new Client({ name: 'foundocs-local-auth', version: '0.2.0' }, { listMaxPages: 20 });
     const transport = new StreamableHTTPClientTransport(url, {
-      requestInit: { headers: { Authorization: `Bearer ${key}` } },
-      fetch: (target, init) => {
+      requestInit: { headers: { ...(botClient && { 'X-Foundocs-Bots': '1' }), Authorization: `Bearer ${key}` } },
+      fetch: async (target, init) => {
         if (new URL(typeof target === 'string' || target instanceof URL ? target : target.url).origin !== url.origin) throw new Error('Origin changed');
-        return fetch(target, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000) });
+        const response = await fetch(target, { ...init, redirect: 'error', signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000) });
+        const scope = response.headers.get('x-foundocs-bot-scope');
+        if (scope) botScope = scope;
+        return response;
       },
     });
     try { await next.connect(transport, { timeout: 20000 }); }
@@ -148,7 +153,8 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
       checkpointRoute = supported ? 'local' : checkpointWasLocal ? 'blocked' : 'remote';
       if (supported) checkpointWasLocal = true;
       const visible = supported ? [...tools, checkpointTool] : checkpointRoute === 'blocked' ? tools.filter(tool => tool.name !== checkpointTool.name) : tools;
-      const available = visible.filter(tool => tool.name !== localImageTool.name && tool.name !== localSceneTool.name);
+      let available = visible.filter(tool => tool.name !== localImageTool.name && tool.name !== localSceneTool.name);
+      if ((root || folderProject) && supportsBots(botScope, botClient) && !available.some(t => t.name === 'bot_profile')) available = botTools(available);
       if ((root || folderProject) && available.some(tool => tool.name === 'upload_image')) available.push(localImageTool);
       if ((root || folderProject) && available.some(tool => tool.name === 'upload_excalidraw')) available.push(localSceneTool);
       if (updateStorage) {
@@ -201,7 +207,9 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
       const defaults = { ...argumentDefaults?.get(name) };
       if (args?.view !== 'index' && args?.view !== 'index-v2') delete defaults.includeRetrievalContext;
       const forwarded = Object.keys(defaults).length > 0 ? { ...params, arguments: { ...defaults, ...args } } : params;
-      return await remote.callTool(forwarded);
+      return await withBots(forwarded, { root: binding?.root ?? root, client: botClient, scope: botScope, url,
+        projectId: binding?.projectId ?? projectId, credential: () => readCredential(credentialPath, projectId, workspaceId),
+        send: data => remote.callTool(data) });
     }
     catch (error) { throw requestError(error, params.name); }
   }

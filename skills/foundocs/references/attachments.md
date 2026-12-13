@@ -2,6 +2,8 @@
 
 When the server advertises `artifactHtml` on `create_doc` and `update_doc`, submit a self-contained HTML document and its nonempty `bodyMarkdown` together. Include the chart values, conclusions and available interactions in the Markdown so readers can retrieve the meaning without executing scripts. Inline styles, scripts and embedded images work inside the sandbox. Bundle dependencies locally in the HTML. Use the returned artifact URL for the viewer.
 
+Check the live schema for the operation before including HTML. When unsupported, save new material as Markdown alone and mention any requested HTML that could not be saved. Never send unsupported fields or replace an existing artifact with a Markdown-only edit. Check that interactions work, match the Markdown examples, and remain legible on narrow screens. Keep illustrative controls local to the viewer.
+
 Read Markdown normally. To edit existing HTML, explicitly request `format: "html"` on `get_doc` and follow the usual version-pinned pagination to assemble `artifactHtml`. Submit the full Markdown and HTML together in `changes`, with the observed version token. Metadata-only edits preserve both bodies.
 
 ## Excalidraw drawings
