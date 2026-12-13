@@ -120,6 +120,9 @@ test('AC-26: both clients install the same English skill and references with res
     assert.ok(Buffer.byteLength(entry) < 3000);
     assert.match(entry, /context --root ROOT/);
     for (const [, relative] of entry.matchAll(/\]\(([^)#]+)\)/g)) await readFile(join(skillRoot, relative));
+    const recall = await readFile(join(skillRoot, 'references/recall.md'), 'utf8');
+    assert.match(recall, /search_episodes.*memberId.*original creator/);
+    assert.match(recall, /keyOwnerUserId/);
     const guide = await readFile(join(skillRoot, 'references/lookup.md'), 'utf8');
     assert.ok(guide.includes('evidence "QUESTION" /docs'));
     assert.ok(guide.includes('evidence --terms /docs "TERM 1" "TERM 2"'));
