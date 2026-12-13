@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Guide agents to filter episodes by original creator and distinguish document contributors from approvers."
+    "summary": "Connect Grok Bot and other CLI agents without host configuration and select the installation client with --client."
   },
   "type": "module",
   "bin": {

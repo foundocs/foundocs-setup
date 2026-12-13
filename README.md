@@ -1,10 +1,36 @@
 # Foundocs
 
-Connect a project to Foundocs and give your coding agent access to its documents and memory. Supports Codex, Claude Code, Gemini CLI and Antigravity. Requires Node.js 22.19 or later.
+Connect a project to Foundocs and give your coding agent access to its documents and memory. Requires Node.js 22.19 or later.
 
 ## Connect your agent
 
-Open the agent integration in Foundocs, choose your host and copy its installation prompt into the intended project. The prompt installs the skills and exchanges a one-time code for a private local credential. For an existing connection:
+Copy the installation prompt from the Foundocs agent integration into the intended project. Choose the client from the running agent or app context.
+
+| Agent | CLIENT_ID | Project skills |
+| --- | --- | --- |
+| Codex app or CLI | `codex` | `.agents/skills/` |
+| Claude Code | `claude` | `.claude/skills/` |
+| Gemini CLI or Antigravity | `gemini` | `.agents/skills/` |
+| Grok Bot | `grok-bot` | `.foundocs/skills/` |
+| Others (기타) with shell access | `generic` | `.foundocs/skills/` |
+
+The installer reads the prompt's JSON from private stdin and exchanges the one-time code for a credential outside the project. For example, with a temporary file restricted to its owner (mode 0600), run the following and delete the file immediately afterward.
+
+```sh
+npx foundocs install --root "$PWD" --client grok-bot < private-input.json
+```
+
+Use `install-global --client CLIENT_ID` with version 2 workspace input. Both commands still accept a JSON `client` instead of the flag. If both are present they must match. Never put the code or credential on the command line.
+
+Grok Bot and generic installs leave host configuration, hooks and host instruction files alone. Read the skill files in `skills.paths` directly. Run `cliPath` with the returned `cliArgs` to verify the bound project. Project `doctor` checks the skills and runs the pinned CLI to list tools and verify the project ID from `get_project_context`.
+
+Grok Bot does not automatically read `AGENTS.md`. Save the guidance in `skills.next` in your own project memory or skill. For generic agents, save it wherever the environment persists instructions. For all future project work, check Foundocs documents first, record decisions and reusable learnings, and record one episode when a discussion concludes or work is delivered.
+
+To switch between `grok-bot` and `generic`, reinstall with the same root, private storage and installation input, changing only the client. The same attempt reuses the key and updates the recorded client. A new attempt exchanges a new code. Both clients share the skills and root `foundocs.json`. The installer creates `FOUNDOCS.md` if missing and replaces only an unchanged installer template. It preserves custom guides. Run `rollback` and resolve any conflicts before switching between host-managed and neutral clients.
+
+Workspace registrations are separate per client. Read the private workspace skill at the returned `skillPath` for either neutral client. Register the target client before relinking a folder.
+
+For an existing connection:
 
 ```sh
 npx foundocs doctor --root "$PWD"

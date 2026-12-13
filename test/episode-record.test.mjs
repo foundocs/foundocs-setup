@@ -55,14 +55,14 @@ test('record: unbound payload, disabled project and an invalid checkpoint cannot
   assert.equal((await recordEpisode({ ...f, input: { capture: {} }, submit })).status, 'disabled');
 });
 
-test('record: a hookless input keeps its event identity and reports a deferred disposition accurately', async t => {
+for (const client of ['codex', 'grok-bot', 'generic']) test(client + ' record: a hookless input keeps its event identity and reports a deferred disposition accurately', async t => {
   const f = await fixture(t);
   const capture = { requestId: randomUUID(), event: { ...event, sourceEventId: 'release:v1', occurredAt: new Date().toISOString() }, expectedEpisodeVersion: 0 };
-  const result = await recordEpisode({ ...f, input: { capture }, submit: async payload => {
+  const result = await recordEpisode({ ...f, client, input: { capture }, submit: async payload => {
     assert.deepEqual(payload, { ...capture, project_id: f.projectId });
     return { disposition: 'deferred', candidate: { id: randomUUID() }, episode: null };
   } });
   assert.equal(result.disposition, 'deferred');
   assert.equal(result.episode, null);
-  await assert.rejects(recordEpisode({ ...f, input: { capture }, submit: async () => ({}) }), /Unconfirmed/);
+  await assert.rejects(recordEpisode({ ...f, client, input: { capture }, submit: async () => ({}) }), /Unconfirmed/);
 });

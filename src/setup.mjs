@@ -1,5 +1,5 @@
 import packageInfo from '../package.json' with { type: 'json' };
-import { installLauncher } from './launcher.mjs';
+import { installLauncher, launcherPath } from './launcher.mjs';
 import { constants } from 'node:fs';
 import { access, chmod, lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { readCredential, windowsPrivateAcl } from './auth.mjs';
 import { legacy, legacyInstructions } from './legacy-compat.mjs';
-import { clientSkillRoots, knowledgePolicy, skillAssets } from './skill-assets.mjs';
+import { clientSkillRoots, isClient, isCliOnly, isNeutralClient, knowledgePolicy, skillAssets } from './skill-assets.mjs';
 import { newer } from '../skills/foundocs/scripts/check-update.mjs';
 import { episodeDiagnostics } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
 
@@ -34,7 +34,7 @@ export class SetupError extends Error {
 const fail = (stage, message, details) => { throw new SetupError(stage, message, details); };
 
 export function validateInput(input) {
-  if (!plainObject(input) || input.version !== 1 || !Object.hasOwn(clientSkillRoots, input.client)) fail('input', 'Unsupported installation input.');
+  if (!plainObject(input) || input.version !== 1 || !isClient(input.client)) fail('input', 'Unsupported installation input.');
   for (const key of ['projectId', 'workspaceId', 'attemptId']) if (!UUID.test(input[key])) fail('input', `A UUID ${key} is required.`);
   if (typeof input.code !== 'string' || input.code.length < 16 || input.code.length > 512 || /\s/.test(input.code)) fail('input', 'A valid one-time connection code is required.');
   validateUrl(input.exchangeUrl); validateUrl(input.mcpUrl);
@@ -77,8 +77,34 @@ export function episodeHookCommand(client, projectId) {
   return helperCommand(['node', '-e', code]);
 }
 
-async function missingProjectGuide(root) {
+export function neutralGuidance(client) {
+  const persist = client === 'grok-bot'
+    ? 'Grok Bot does not automatically read AGENTS.md. Save these instructions in your own project memory or skill.'
+    : 'Save these instructions where your environment persists project instructions.';
+  return `${persist} Follow them for all future work in this project. Read the skill files directly under .foundocs/skills/ and run the CLI with --client ${client}. Check Foundocs documents before starting project work. Record decisions and reusable learnings. Record one episode when a discussion concludes or work is delivered.`;
+}
+
+const neutralSkills = [
+  ['Project CLI and document lookup', '.foundocs/skills/foundocs/SKILL.md'],
+  ['Knowledge capture', '.foundocs/skills/foundocs-capture-knowledge/SKILL.md'],
+  ['Episode capture', '.foundocs/skills/foundocs-capture-episode/SKILL.md'],
+  ['Initial import', '.foundocs/skills/foundocs-initial-import/SKILL.md'],
+  ['Dreaming', '.foundocs/skills/foundocs/references/dreaming.md'],
+];
+
+function neutralGuide(client) {
+  const links = neutralSkills.map(([label, path]) => `- [${label}](${path})`).join('\n');
+  return `# Foundocs\n\n${neutralGuidance(client)}\n\n${links}\n`;
+}
+
+async function projectGuide(root, client) {
   const path = join(root, 'FOUNDOCS.md');
+  if (isNeutralClient(client)) {
+    const before = await textFile(path);
+    // Only replace an exact installer template. Team edits take precedence.
+    if (before !== null && before !== neutralGuide('grok-bot') && before !== neutralGuide('generic')) return [];
+    return [{ path, before, after: neutralGuide(client), mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
+  }
   try {
     if (!(await lstat(path)).isFile()) fail('preflight', 'FOUNDOCS.md must be a regular file.', { path });
     return [];
@@ -204,7 +230,7 @@ async function run(client, args, options = {}) {
 }
 
 export async function probeClient(client) {
-  if (client === 'gemini') return { client, helper: 'tool_cli', platform: process.platform };
+  if (isCliOnly(client)) return { client, helper: 'tool_cli', platform: process.platform };
   const version = (await run(client, ['--version'])).stdout.trim();
   if (client === 'codex') {
     const { stdout } = await run('codex', ['-c', `mcp_servers.foundocs_setup_probe.command=${JSON.stringify(process.execPath)}`, '-c', 'mcp_servers.foundocs_setup_probe.args=["--version"]', 'mcp', 'get', 'foundocs_setup_probe', '--json']);
@@ -365,7 +391,7 @@ function replaceTransport(text, oldName, newName, desired, path) {
 
 export async function migrate(rootPath, options = {}) {
   const { root, directory, manifest } = await loadInstallation(rootPath, options);
-  if (manifest.client === 'gemini') return updateInstallation(root, options);
+  if (isCliOnly(manifest.client)) return updateInstallation(root, options);
   await checkGitRoot(root);
   return withLock(directory, async () => {
     if (await installedFormat(root, manifest)) fail('preflight', 'First rerun install to migrate the historical project configuration.');
@@ -384,7 +410,7 @@ export async function migrate(rootPath, options = {}) {
 // Targeted runtime-only upgrade; the public update command also refreshes skills.
 export async function upgradeRuntime(rootPath, options = {}) {
   const { root, directory, manifest } = await loadInstallation(rootPath, options);
-  if (manifest.client === 'gemini') return updateInstallation(root, options);
+  if (isCliOnly(manifest.client)) return updateInstallation(root, options);
   await checkGitRoot(root);
   return withLock(directory, async () => {
     if (await installedFormat(root, manifest)) fail('preflight', 'Migrate the historical project configuration first.');
@@ -492,11 +518,13 @@ export async function plan(root, input, credentialPath, helperPath, { oldFormat 
       return after;
     });
   }
-  entries.push(...await missingProjectGuide(root));
-  const instructionText = oldFormat ? legacyInstructions(instructions(includeSkills ? input.client : undefined)) : instructions(includeSkills ? input.client : undefined);
-  await add('AGENTS.md', text => markedBlock(text ?? '', instructionText, oldFormat));
-  if (input.client === 'gemini') await add('GEMINI.md', text => markedBlock(text ?? '', '@./AGENTS.md'));
-  if (input.client === 'claude') await add('CLAUDE.md', text => markedBlock(text ?? '', claudeInstructions(configName), oldFormat));
+  entries.push(...await projectGuide(root, input.client));
+  if (!isNeutralClient(input.client)) {
+    const instructionText = oldFormat ? legacyInstructions(instructions(includeSkills ? input.client : undefined)) : instructions(includeSkills ? input.client : undefined);
+    await add('AGENTS.md', text => markedBlock(text ?? '', instructionText, oldFormat));
+    if (input.client === 'gemini') await add('GEMINI.md', text => markedBlock(text ?? '', '@./AGENTS.md'));
+    if (input.client === 'claude') await add('CLAUDE.md', text => markedBlock(text ?? '', claudeInstructions(configName), oldFormat));
+  }
   // Delete the historical config last: until all clients/instructions are switched,
   // interrupted migrations retain the file the old instructions still reference.
   if (historical !== null) await add(legacy.config, () => null);
@@ -521,7 +549,33 @@ export async function exchange(input, fetcher) {
   return { value: result.value, projectId: input.projectId, workspaceId: input.workspaceId, attemptId: input.attemptId, mcpUrl: input.mcpUrl, keyId: result.key?.id };
 }
 
+function contextArgs(manifest) {
+  return [manifest.runtimeVersion, 'call', '--root', manifest.root, '--client', manifest.client,
+    '--name', 'get_project_context', '--json', JSON.stringify({ project_id: manifest.projectId })];
+}
+
+async function diagnoseCli(manifest, path) {
+  async function runLauncher(args) {
+    const windows = process.platform === 'win32';
+    const { stdout } = await exec(windows ? 'powershell.exe' : path,
+      windows ? ['-NoProfile', '-File', path, ...args] : args, { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+    return JSON.parse(stdout);
+  }
+  try {
+    const tools = await runLauncher([manifest.runtimeVersion, 'tools', '--root', manifest.root, '--client', manifest.client]);
+    if (!Array.isArray(tools) || !tools.includes('get_project_context')) throw new Error();
+    const result = await runLauncher(contextArgs(manifest));
+    const content = Array.isArray(result) ? JSON.parse(result.find(part => part.type === 'text').text) : result;
+    if (content.ok !== true || content.data?.project?.id !== manifest.projectId) throw new Error();
+    return { status: 'diagnostic_passed', protocol: 'CLI tools/list, tools/call get_project_context',
+      projectId: manifest.projectId, toolCount: tools.length, hostVerification: 'not_applicable' };
+  } catch {
+    fail('diagnostic', 'Pinned CLI diagnostic failed. Check the launcher, endpoint and project access, then rerun doctor.', { projectId: manifest.projectId });
+  }
+}
+
 export async function diagnose(saved, credentialPath, options = {}) {
+  if (isNeutralClient(saved.client)) return diagnoseCli(saved, launcherPath(await storageBase(options, saved.root)));
   let client;
   try {
     const key = await readCredential(credentialPath, saved.projectId, saved.workspaceId);
@@ -619,7 +673,7 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
     complete.files[asset.name] = { installedHash: afterHash };
     entries.push({ path, before, after: asset.content, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 });
   }
-  if (projectId === null || client === 'gemini') return { entries, statePath, stateText, pending, complete };
+  if (projectId === null || isCliOnly(client)) return { entries, statePath, stateText, pending, complete };
   const hookFile = client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json';
   const path = join(root, hookFile);
   await safeParent(root, path);
@@ -714,10 +768,13 @@ async function applyProjectChanges(root, directory, entries) {
 export async function planBoundSkills(root, client, directory, assets) {
   await privateDirectory(directory);
   const skills = await skillPlan(root, client, directory, null, assets);
-  const path = join(root, { codex: 'AGENTS.md', claude: 'CLAUDE.md', gemini: 'GEMINI.md' }[client]);
-  const before = await textFile(path);
-  const after = markedBlock(before ?? '', instructions(client));
-  const entries = [...skills.entries, ...await missingProjectGuide(root), { path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
+  const entries = [...skills.entries, ...await projectGuide(root, client)];
+  if (!isNeutralClient(client)) {
+    const path = join(root, { codex: 'AGENTS.md', claude: 'CLAUDE.md', gemini: 'GEMINI.md' }[client]);
+    const before = await textFile(path);
+    const after = markedBlock(before ?? '', instructions(client));
+    entries.push({ path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 });
+  }
   return async () => {
     await stageSkills(skills);
     await applyProjectChanges(root, directory, entries);
@@ -726,6 +783,10 @@ export async function planBoundSkills(root, client, directory, assets) {
 }
 
 function skillsInstalled(client) {
+  if (isNeutralClient(client)) {
+    const paths = neutralSkills.map(([, path]) => path);
+    return { status: 'installed', root: '.foundocs/skills', paths, hostVerification: 'not_applicable', managedInstructions: 'not_applicable', next: neutralGuidance(client) };
+  }
   if (client === 'gemini') return { status: 'installed', hostVerification: 'required', next: 'Open the project in Gemini CLI or Antigravity. Use the installed foundocs skill with --client gemini to call get_project_context and verify the returned project ID.' };
   return { status: 'installed', hostVerification: 'required', next: 'Review and trust the UserPromptSubmit and Stop hooks in the host (Codex: /hooks). Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
 }
@@ -740,12 +801,13 @@ async function installedFormat(root, manifest) {
 }
 
 async function skillInstructionEntries(root, manifest, oldFormat) {
+  if (isNeutralClient(manifest.client)) return projectGuide(root, manifest.client);
   const configName = oldFormat ? legacy.config : 'foundocs.json';
   const policy = instructions(manifest.client);
   const targets = [['AGENTS.md', oldFormat ? legacyInstructions(policy) : policy]];
   if (manifest.client === 'gemini') targets.push(['GEMINI.md', '@./AGENTS.md']);
   if (manifest.client === 'claude') targets.push(['CLAUDE.md', claudeInstructions(configName)]);
-  const entries = await missingProjectGuide(root);
+  const entries = await projectGuide(root, manifest.client);
   for (const [name, content] of targets) {
     const path = join(root, name); await safeParent(root, path);
     await writableParent(path);
@@ -775,14 +837,14 @@ export async function updateInstallation(rootPath, options = {}) {
     const skills = await skillPlan(root, manifest.client, directory, manifest.projectId);
     await installLauncher(dirname(dirname(directory)));
     const skillEntries = [...await skillInstructionEntries(root, manifest, false), ...skills.entries];
-    if (manifest.client === 'gemini') {
+    if (isCliOnly(manifest.client)) {
       if (manifest.runtimeVersion && newer(manifest.runtimeVersion, PACKAGE_VERSION)) fail('preflight', 'A newer runtime is already installed.');
       await stageSkills(skills);
       const changes = await applyProjectChanges(root, directory, skillEntries);
       await finishSkills(skills);
       await atomicWrite(join(directory, 'installation.json'), json({ ...manifest, runtimeVersion: PACKAGE_VERSION }));
       return { ok: true, status: 'updated', root, version: PACKAGE_VERSION, credentialRetained: true,
-        changedFiles: changes.map(entry => entry.path), skills: skillsInstalled('gemini'),
+        changedFiles: changes.map(entry => entry.path), skills: skillsInstalled(manifest.client),
         runtime: { status: 'cli', version: PACKAGE_VERSION, reconnectRequired: false } };
     }
     const path = join(root, clientConfigName(manifest.client));
@@ -896,14 +958,19 @@ export async function install(rootPath, rawInput, options = {}) {
       && previousManifest.projectId === input.projectId && previousManifest.workspaceId === input.workspaceId
       && previousManifest.mcpUrl === input.mcpUrl && previousManifest.credentialPath === credentialPath && previousManifest.helperPath === helperPath;
     if (previousManifest !== null && !owned) fail('preflight', 'Saved installation identity differs. Preserve the existing installation and resolve the conflict before retrying.');
+    // Never merge a host rollback journal into an installation that promises to leave host files alone.
+    if (owned && (!isClient(previousManifest.client) || (isNeutralClient(previousManifest.client) !== isNeutralClient(input.client)
+        && await textFile(join(rootDirectory, 'rollback.json')) !== null))) {
+      fail('preflight', 'Cannot mix a host-managed installation and a neutral CLI installation in the same project. Roll back the existing installation first.');
+    }
     const skills = await skillPlan(root, input.client, rootDirectory, input.projectId);
-    const ownedTransport = owned ? await recordedTransport(root, rootDirectory, previousManifest) : null;
+    const ownedTransport = owned && !isNeutralClient(input.client) ? await recordedTransport(root, rootDirectory, previousManifest) : null;
     const entries = [...await plan(root, input, credentialPath, helperPath, { owned, ownedTransport, includeSkills: true }), ...skills.entries];
     let bridgeSource;
     if (input.client === 'codex') {
       try { bridgeSource = await readFile(BRIDGE_SOURCE, 'utf8'); } catch { fail('preflight', 'The packaged authentication adapter is missing. Reinstall the published package. No code was exchanged.'); }
     }
-    await installLauncher(base);
+    const cliPath = await installLauncher(base);
     const client = await (options.probeClient ?? probeClient)(input.client);
     const credentialBefore = await textFile(credentialPath);
     let saved;
@@ -931,8 +998,8 @@ export async function install(rootPath, rawInput, options = {}) {
     await atomicWrite(join(base, 'legacy-compat.mjs'), await readFile(COMPAT_SOURCE, 'utf8'));
     await atomicWrite(helperPath, await readFile(AUTH_SOURCE, 'utf8'));
     if (bridgeSource) await atomicWrite(join(base, 'bridge-v1.mjs'), bridgeSource);
-    const portable = input.client !== 'gemini' && clientServers(entries.find(entry => entry.path === join(root, clientConfigName(input.client))).after, input.client).foundocs;
-    const manifest = { version: 1, brandingVersion: 2, ...(input.client === 'gemini' ? { runtimeVersion: PACKAGE_VERSION } : {}), ...(portable ? { runtimeVersion: portableVersion(portable, input.projectId, input.client) } : {}), ...(ownedTransport ? { previousTransport: ownedTransport } : previousManifest?.previousTransport ? { previousTransport: previousManifest.previousTransport } : {}), root, client: input.client, projectId: input.projectId, workspaceId: input.workspaceId, attemptId: saved.attemptId, mcpUrl: input.mcpUrl, credentialPath, helperPath };
+    const portable = !isCliOnly(input.client) && clientServers(entries.find(entry => entry.path === join(root, clientConfigName(input.client))).after, input.client).foundocs;
+    const manifest = { version: 1, brandingVersion: 2, ...(isCliOnly(input.client) ? { runtimeVersion: PACKAGE_VERSION } : {}), ...(portable ? { runtimeVersion: portableVersion(portable, input.projectId, input.client) } : {}), ...(ownedTransport ? { previousTransport: ownedTransport } : previousManifest?.previousTransport ? { previousTransport: previousManifest.previousTransport } : {}), root, client: input.client, projectId: input.projectId, workspaceId: input.workspaceId, attemptId: saved.attemptId, mcpUrl: input.mcpUrl, credentialPath, helperPath };
     // Persist metadata before project writes so doctor and rollback survive interruption.
     await atomicWrite(manifestPath, json(manifest));
     await stageSkills(skills);
@@ -943,7 +1010,9 @@ export async function install(rootPath, rawInput, options = {}) {
       fail('configuration', 'Configuration write failed. The credential was saved; rerun install with the same input, or run rollback to undo unchanged setup edits.', { attemptId: saved.attemptId });
     }
     const diagnostic = await (options.diagnose ?? diagnose)(manifest, credentialPath, options);
-    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic, skills: skillsInstalled(manifest.client), ...(previousManifest ? {} : { next: 'After verifying this new host connection, follow the foundocs-initial-import skill and run its read-only initial-import offer check. Ask the returned question only when offer is true. If the user already requested a sync, prepare the review directly.' }) };
+    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic,
+      ...(isNeutralClient(input.client) ? { cliPath, cliVersion: PACKAGE_VERSION, cliArgs: contextArgs(manifest) } : {}),
+      skills: skillsInstalled(manifest.client), ...(previousManifest ? {} : { next: 'After verifying this new connection, follow the foundocs-initial-import skill and run its read-only initial-import offer check. Ask the returned question only when offer is true. If the user already requested a sync, prepare the review directly.' }) };
   });
 }
 
@@ -956,7 +1025,7 @@ export async function loadInstallation(rootPath, options) {
   const text = await textFile(join(directory, 'installation.json'));
   if (text === null) fail('diagnostic', 'No installation is recorded for this exact project root. Run install first.');
   const manifest = parseJson(text, 'installation.json');
-  if (manifest.root !== root || !Object.hasOwn(clientSkillRoots, manifest.client) || !UUID.test(manifest.projectId)) fail('diagnostic', 'Installation root or identity mismatch.');
+  if (manifest.root !== root || !isClient(manifest.client) || !UUID.test(manifest.projectId)) fail('diagnostic', 'Installation root or identity mismatch.');
   return { root, directory, manifest };
 }
 
@@ -966,7 +1035,7 @@ export async function doctor(rootPath, options = {}) {
   for (const path of runtimeFiles) if (await textFile(path) === null) fail('diagnostic', 'A durable authentication helper is missing. Rerun install to repair it.', { path });
   const oldFormat = await textFile(join(root, 'foundocs.json')) === null && await textFile(join(root, legacy.config)) !== null;
   const skills = await checkSkills(root, directory, manifest, oldFormat);
-  if (manifest.client === 'gemini') {
+  if (isCliOnly(manifest.client)) {
     const { resolveRuntime } = await import('./runtime.mjs');
     await resolveRuntime(manifest.projectId, { ...options, cwd: root });
   } else {
@@ -989,7 +1058,7 @@ export async function doctor(rootPath, options = {}) {
   if (entries.some((entry) => entry.before !== entry.after)) fail('diagnostic', 'Installation files are incomplete or modified. Rerun install to repair them.');
   const client = await (options.probeClient ?? probeClient)(manifest.client);
   const diagnostic = await (options.diagnose ?? diagnose)(manifest, manifest.credentialPath, options);
-  return { ok: true, status: 'configured', root, client, diagnostic, skills, episodes: manifest.client === 'gemini' ? { runtimeSupport: 'no_host_checkpoint' } : { ...await episodeDiagnostics(root, { storageDir: dirname(dirname(directory)) }), runtimeSupport: manifest.runtimeVersion && !newer('0.3.19', manifest.runtimeVersion) ? 'local_checkpoint_available_after_reconnect' : 'upgrade_required', ...(manifest.runtimeVersion && !newer('0.3.19', manifest.runtimeVersion) ? {} : { next: 'Run the current package update command, reconnect MCP and review the host hooks.' }) } };
+  return { ok: true, status: 'configured', root, client, diagnostic, skills, episodes: isCliOnly(manifest.client) ? { runtimeSupport: 'no_host_checkpoint' } : { ...await episodeDiagnostics(root, { storageDir: dirname(dirname(directory)) }), runtimeSupport: manifest.runtimeVersion && !newer('0.3.19', manifest.runtimeVersion) ? 'local_checkpoint_available_after_reconnect' : 'upgrade_required', ...(manifest.runtimeVersion && !newer('0.3.19', manifest.runtimeVersion) ? {} : { next: 'Run the current package update command, reconnect MCP and review the host hooks.' }) } };
 }
 
 export async function rollback(rootPath, options = {}) {

@@ -151,7 +151,7 @@ if (import.meta.url.endsWith('/check-update.mjs') && process.argv[1] && pathToFi
     // A copied checker must belong to exactly the governing root, not another project.
     const root = await realpath(args[1]).catch(() => null);
     const script = fileURLToPath(import.meta.url);
-    if (root && ['.agents', '.claude'].some(client => script === join(root, client, 'skills/foundocs/scripts/check-update.mjs'))) {
+    if (root && ['.agents', '.claude', '.foundocs'].some(client => script === join(root, client, 'skills/foundocs/scripts/check-update.mjs'))) {
       result = await checkUpdate(root, { defer: args[3] });
     }
   }

@@ -401,3 +401,43 @@ test('rerun upgrades only the recorded installer-owned skill and retains origina
   assert.equal((await rollback(f.root, f.options)).ok, true);
   assert.equal(await readFile(path, 'utf8').catch(error => error.code), 'ENOENT');
 });
+
+for (const client of ['grok-bot', 'generic']) test(client + ': retry, switch and rollback preserve host files and reuse the same attempt', async t => {
+  const f = await fixture(t, client);
+  delete f.options.probeClient;
+  const paths = ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md', '.mcp.json', '.codex/config.toml', '.codex/hooks.json',
+    '.claude/settings.json', '.gemini/settings.json', '.agents/skills/foundocs/SKILL.md', '.claude/skills/foundocs/SKILL.md'];
+  for (const path of paths) {
+    await mkdir(join(f.root, path, '..'), { recursive: true });
+    await writeFile(join(f.root, path), 'Keep ' + path);
+  }
+  const first = await install(f.root, f.input, f.options);
+  assert.equal(first.client.helper, 'tool_cli');
+  assert.equal(first.cliPath, join(f.storageDir, 'bin', process.platform === 'win32' ? 'foundocs.ps1' : 'foundocs'));
+  assert.deepEqual(first.cliArgs, [currentVersion, 'call', '--root', f.root, '--client', client, '--name', 'get_project_context', '--json', JSON.stringify({ project_id: projectId })]);
+  assert.ok(!JSON.stringify(first).includes(key));
+  assert.deepEqual((await install(f.root, f.input, f.options)).changedFiles, []);
+  const other = client === 'generic' ? 'grok-bot' : 'generic';
+  const switched = await install(f.root, { ...f.input, client: other }, f.options);
+  assert.equal(switched.reusedCredential, true);
+  assert.deepEqual(switched.changedFiles, [join(f.root, 'FOUNDOCS.md')]);
+  assert.equal((await manifest(f.storageDir)).client, other);
+  assert.ok((await readFile(join(f.root, 'FOUNDOCS.md'), 'utf8')).includes(switched.skills.next));
+  assert.equal((await doctor(f.root, f.options)).episodes.runtimeSupport, 'no_host_checkpoint');
+  await assert.rejects(install(f.root, { ...f.input, client: 'gemini' }, f.options), { stage: 'preflight' });
+  assert.equal((await rollback(f.root, f.options)).status, 'rolled_back');
+  assert.equal((await install(f.root, f.input, f.options)).reusedCredential, true);
+  for (const path of paths) assert.equal(await readFile(join(f.root, path), 'utf8'), 'Keep ' + path);
+  assert.equal(f.exchanges(), 1);
+});
+
+test('host rollback must complete before switching to a neutral client', async t => {
+  const f = await fixture(t, 'gemini');
+  await install(f.root, f.input, f.options);
+  const neutral = { ...f.input, client: 'generic' };
+  await assert.rejects(install(f.root, neutral, f.options), { stage: 'preflight' });
+  assert.equal((await rollback(f.root, f.options)).status, 'rolled_back');
+  assert.equal((await install(f.root, neutral, f.options)).reusedCredential, true);
+  await assert.rejects(readFile(join(f.root, 'AGENTS.md')), { code: 'ENOENT' });
+  assert.equal(f.exchanges(), 1);
+});

@@ -9,8 +9,8 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
 import { readCredential } from './auth.mjs';
-import { skillAssets } from './skill-assets.mjs';
-import { SetupError, atomicWrite, canonicalRoot, checkGitRoot, exchange, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
+import { isClient, isCliOnly, isNeutralClient, skillAssets } from './skill-assets.mjs';
+import { SetupError, atomicWrite, canonicalRoot, checkGitRoot, exchange, neutralGuidance, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
 
 const version = packageInfo.version;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -37,12 +37,12 @@ async function readJson(path) {
 }
 
 function registryPath(dir, client) {
-  if (!['codex', 'claude', 'gemini'].includes(client)) fail('Choose --client codex, claude or gemini.');
+  if (!isClient(client)) fail('Choose --client codex, claude, gemini, grok-bot or generic.');
   return join(dir, client + '.json');
 }
 
 function workspaceAccess(client, id) {
-  return client === 'gemini' ? { transport: 'cli' } : { server: serverName(id) };
+  return isCliOnly(client) ? { transport: 'cli' } : { server: serverName(id) };
 }
 
 function selectWorkspace(registry, target) {
@@ -86,7 +86,7 @@ async function workspaceSkills(client) {
 async function prepareHost(input, dir) {
   const { client, workspaceId } = input;
   const home = homedir();
-  const configHome = {
+  const configHome = isNeutralClient(client) ? join(dir, client) : {
     gemini: join(process.env.GEMINI_CLI_HOME ?? home, '.gemini'),
     codex: process.env.CODEX_HOME ?? join(home, '.codex'),
     claude: process.env.CLAUDE_CONFIG_DIR ?? join(home, '.claude'),
@@ -99,7 +99,7 @@ async function prepareHost(input, dir) {
     codex: join(configHome, 'config.toml'),
     claude: join(process.env.CLAUDE_CONFIG_DIR ?? home, '.claude.json'),
   }[client];
-  const current = client === 'gemini' ? null : await textFile(configPath);
+  const current = isCliOnly(client) ? null : await textFile(configPath);
   const parseHost = text => client === 'codex' ? parseToml(text ?? '') : JSON.parse(text ?? '{}');
   const entry = config => (client === 'codex' ? config.mcp_servers : config.mcpServers)?.[name];
   const expected = parseHost(current);
@@ -122,7 +122,7 @@ async function prepareHost(input, dir) {
       if (!updatedConfig) fail('Cannot safely update the MCP entry: ' + name);
     }
   }
-  if (client !== 'gemini') await execute(client, ['--version'], { cwd: dir, timeout: 15000 });
+  if (!isCliOnly(client)) await execute(client, ['--version'], { cwd: dir, timeout: 15000 });
   const skillRoot = join(configHome, 'skills', 'foundocs-workspace');
   const guideRoot = join(dir, 'guides', version, client);
   const skillPath = join(skillRoot, 'SKILL.md');
@@ -188,7 +188,7 @@ async function prepareHost(input, dir) {
       if (await textFile(configPath) !== current) fail('Client configuration changed. Retry the update.');
       await atomicWrite(configPath, updatedConfig, (await lstat(configPath)).mode & 0o777);
     }
-    if (client !== 'gemini' && !configured) {
+    if (!isCliOnly(client) && !configured) {
       if (await textFile(configPath) !== current) fail('Client configuration changed. Rerun the same installation.');
       const command = {
         codex: ['mcp', 'add', name, '--', 'npx', ...args],
@@ -224,7 +224,10 @@ export async function installGlobal(input, options = {}) {
     }
     registry.workspaces = [...registry.workspaces.filter(item => item.id !== ws.id), ws];
     await atomicWrite(path, json(registry));
-    return { status: 'workspace_registered', workspace: catalog.workspace, ...workspaceAccess(input.client, ws.id), next: 'Reload the client, open your project folder and ask Foundocs to create or link its project.' };
+    return { status: 'workspace_registered', workspace: catalog.workspace, ...workspaceAccess(input.client, ws.id), ...(isNeutralClient(input.client) ? {
+      skillPath: join(dir, input.client, 'skills/foundocs-workspace/SKILL.md'),
+      next: 'Read the workspace skill directly to create or link a project. Once linked, follow these instructions. ' + neutralGuidance(input.client),
+    } : { next: 'Reload the client, open your project folder and ask Foundocs to create or link its project.' }) };
   });
 }
 
@@ -269,7 +272,7 @@ export async function bindProject(action, args, options = {}) {
     }
     const prepareSkills = async () => {
       const apply = await planBoundSkills(root, args.client,
-        join(dir, 'skills-' + args.client + '-' + digest(root)), await workspaceSkills(args.client));
+        join(dir, 'skills-' + (isNeutralClient(args.client) ? 'neutral' : args.client) + '-' + digest(root)), await workspaceSkills(args.client));
       await installLauncher(dirname(dir));
       return apply;
     };
@@ -342,12 +345,6 @@ export async function globalToolOptions(root, binding, client, storage) {
 }
 
 export async function globalCommand(command, argv) {
-  if (command === 'install-global') {
-    if (argv.length || process.stdin.isTTY) fail('Provide the installation JSON on private stdin.');
-    let input = '';
-    for await (const chunk of process.stdin) { input += chunk; if (Buffer.byteLength(input) > 16384) fail('Installation input is too large.'); }
-    return installGlobal(JSON.parse(input));
-  }
   const action = command === 'mcp-global' ? null : argv.shift();
   const options = Object.fromEntries(['client', 'workspace', 'root', 'name', 'id', 'replace', 'storage'].map(key => [key, { type: 'string' }]));
   const { values } = parseArgs({ args: argv, options });
@@ -377,7 +374,7 @@ export async function globalCommand(command, argv) {
       return { defaultId: current.defaultId };
     });
   }
-  if (command !== 'mcp-global' || !uuid.test(values.workspace)) fail('Unknown workspace operation.');
+  if (command !== 'mcp-global' || isNeutralClient(values.client) || !uuid.test(values.workspace)) fail('Unknown workspace operation.');
   const ws = selectWorkspace(registry, values.workspace);
   const { runBridge } = await import('./bridge.mjs');
   await runBridge({ updateStorage: dirname(dir), credentialPath: keyPath(dir, values.client, ws), projectId: null, workspaceId: ws.id, mcpUrl: ws.mcpUrl, folderProject: server => folderProject(server, ws.id) });

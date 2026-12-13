@@ -188,3 +188,18 @@ for (const client of ['codex', 'claude', 'gemini']) {
     assert.equal(f.exchanges(), 1);
   });
 }
+
+for (const client of ['grok-bot', 'generic']) test(client + ': workspace update and relink use private bootstrap and neutral skills', async t => {
+  const f = await fixture(t, client);
+  await f.register('Team');
+  const args = ['--client', client, '--storage', f.storage];
+  assert.equal((await globalCommand('workspace', ['list', ...args])).workspaces[0].transport, 'cli');
+  assert.equal((await globalCommand('workspace', ['update', ...args])).workspaces, 1);
+  assert.ok((await readFile(join(f.storage, 'global', client, 'skills/foundocs-workspace/SKILL.md'), 'utf8')).includes('--client ' + client));
+  const created = await f.project('create');
+  assert.equal(created.transport, 'cli');
+  assert.equal((await f.project('link', { id: created.project.id })).status, 'already_linked');
+  assert.match(await readFile(join(f.root, 'FOUNDOCS.md'), 'utf8'), /\.foundocs\/skills/);
+  await readFile(join(f.root, '.foundocs/skills/foundocs/SKILL.md'));
+  await assert.rejects(readFile(join(f.root, 'AGENTS.md')), { code: 'ENOENT' });
+});

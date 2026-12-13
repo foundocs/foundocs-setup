@@ -9,7 +9,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const dispositions = new Set(['created', 'updated', 'corrected', 'unchanged', 'deferred', 'skipped']);
 
 export async function recordEpisode({ root, client, storage, input, submit }) {
-  if (!isAbsolute(root) || !['codex', 'claude', 'gemini'].includes(client)) throw new Error('Supply the absolute project root and the installed client.');
+  if (!isAbsolute(root) || !['codex', 'claude', 'gemini', 'grok-bot', 'generic'].includes(client)) throw new Error('Supply the absolute project root and the installed client.');
   root = await realpath(root);
   const config = JSON.parse(await readFile(join(root, 'foundocs.json'), 'utf8'));
   if (!uuid.test(config.project_id)) throw new Error('Invalid project binding.');
