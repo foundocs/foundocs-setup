@@ -429,3 +429,34 @@ for (const client of ['codex', 'claude']) test(`${client}: update replaces a ver
   assert.equal((await rollback(f.root, offlineOptions(f))).ok, true);
   assert.equal(await readFile(agentsPath, 'utf8'), before);
 });
+
+for (const client of ['grok-bot', 'generic']) test(client + ': direct skill paths, persistent instructions and safe guide refresh', async t => {
+  const f = await fixture(t, client);
+  const { skills } = await install(f.root, f.input, f.options);
+  assert.equal(skills.root, '.foundocs/skills');
+  assert.equal(skills.paths.length, 5);
+  const guide = join(f.root, 'FOUNDOCS.md');
+  const text = await readFile(guide, 'utf8');
+  assert.ok(text.includes(skills.next));
+  assert.match(skills.next, /all future work.*Check Foundocs documents.*Record decisions and reusable learnings.*one episode/);
+  if (client === 'grok-bot') assert.match(skills.next, /Grok Bot.*AGENTS.md.*memory or skill/);
+  else {
+    assert.doesNotMatch(skills.next, /AGENTS.md|Grok Bot/);
+    assert.match(skills.next, /environment persists.*Read the skill files directly.*run the CLI/);
+  }
+  for (const path of skills.paths) {
+    assert.ok(path.startsWith('.foundocs/skills/') && text.includes(path));
+    assert.ok((await readFile(join(f.root, path), 'utf8')).length);
+  }
+  const skill = join(f.root, skills.root, 'foundocs/SKILL.md');
+  assert.match(await readFile(skill, 'utf8'), /grok-bot.*generic/);
+  await rm(skill);
+  await assert.rejects(doctor(f.root, f.options), { stage: 'skills' });
+  assert.deepEqual((await updateInstallation(f.root, offlineOptions(f))).changedFiles, [skill]);
+  await writeFile(guide, text + 'Team rule');
+  await install(f.root, { ...f.input, client: client === 'generic' ? 'grok-bot' : 'generic' }, f.options);
+  assert.equal(await readFile(guide, 'utf8'), text + 'Team rule');
+  await writeFile(skill, 'Custom');
+  await assert.rejects(updateInstallation(f.root, offlineOptions(f)), { stage: 'preflight' });
+  assert.equal(f.calls.exchange, 1);
+});

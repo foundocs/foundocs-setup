@@ -34,9 +34,9 @@ if (configuration.type !== 'stdio' || typeof configuration.command !== 'string' 
 fs.writeFileSync('.mcp.json', JSON.stringify({mcpServers:{foundocs_setup_probe:configuration}}));
 `;
 
-function command(cli, root, env, operation, input) {
+function command(cli, root, env, operation, input, flags = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, operation, '--root', root], { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [cli, operation, ...(operation === 'install-global' ? [] : ['--root', root]), ...flags], { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timeout = setTimeout(() => { child.kill(); reject(new Error('Packed CLI timed out')); }, 30000);
     child.stdout.on('data', data => { stdout += data; });
@@ -54,7 +54,7 @@ function command(cli, root, env, operation, input) {
   });
 }
 
-test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs both clients, updates offline, diagnoses HTTP MCP and rolls back', { skip: process.platform === 'win32', timeout: 120000 }, async t => {
+test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs host and neutral clients, updates offline, diagnoses HTTP MCP and rolls back', { skip: process.platform === 'win32', timeout: 120000 }, async t => {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-packed-cli-')));
   t.after(() => rm(base, { recursive: true, force: true }));
   const packed = JSON.parse((await exec('npm', ['pack', '--json', '--pack-destination', base], { cwd: packageRoot, env: { ...process.env, npm_config_cache: join(base, 'npm-cache') }, maxBuffer: 1024 * 1024 })).stdout)[0];
@@ -91,9 +91,22 @@ globalThis.fetch = async (url, options) => {
   const serverErrors = [];
   const server = createServer(async (request, response) => {
     try {
+      if (request.url === '/api/setup/workspaces/' + workspaceId + '/projects') {
+        assert.ok(issuedKeys.has(request.headers.authorization?.replace(/^Bearer /, '')));
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ workspace: { id: workspaceId, name: 'Fixture' }, projects: [] }));
+        return;
+      }
       if (request.method !== 'POST') { response.writeHead(405).end(); return; }
       let body = ''; for await (const chunk of request) body += chunk;
       const data = JSON.parse(body);
+      if (request.url === '/global-exchange') {
+        assert.equal(data.projectId, null);
+        assert.equal(data.workspaceId, workspaceId);
+        const value = key + '_global_' + issuedKeys.size;
+        issuedKeys.add(value);
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ value, projectId: null, workspaceId }));
+        return;
+      }
       if (request.url === '/exchange') {
         assert.equal(data.code, code); assert.equal(data.projectId, projectId);
         requests.push('exchange');
@@ -332,7 +345,45 @@ globalThis.fetch = async (url, options) => {
     assert.equal(await readFile(changedPath, 'utf8'), changed);
     assert.deepEqual(await snapshot(protectedPaths), before);
   }
-  assert.equal(requests.filter(method => method === 'exchange').length, 4);
+  for (const client of ['grok-bot', 'generic']) {
+    const root = join(base, client + ' 프로젝트'), storage = join(base, client + '-private');
+    await mkdir(root);
+    const env = { ...process.env, FOUNDOCS_SETUP_HOME: storage };
+    for (const name of ['FOUNDOCS_API_KEY', 'STEERDOCS_API_KEY', 'NODE_OPTIONS']) delete env[name];
+    const input = { version: 1, projectId, workspaceId, attemptId, code, exchangeUrl: endpoint + '/exchange', mcpUrl: endpoint + '/mcp' };
+    const flags = ['--client', client];
+    const workspace = { ...input, version: 2, projectId: null, workspaceName: 'Fixture', code: 'sd_setup_' + 'x'.repeat(43), exchangeUrl: endpoint + '/global-exchange' };
+    const registered = await command(cli, root, env, 'install-global', workspace, flags);
+    assert.equal(registered.result.transport, 'cli');
+    assert.ok((await readFile(registered.result.skillPath, 'utf8')).includes('--client ' + client));
+    assert.equal((await command(cli, root, env, 'install-global', { ...workspace, client: 'codex' }, flags)).result.stage, 'input');
+    for (const [body, args] of [[input, []], [input, ['--client', 'unknown']], [{ ...input, client: 'codex' }, flags], [input, [...flags, ...flags]]]) {
+      assert.equal((await command(cli, root, env, 'install', body, args)).result.stage, 'input');
+    }
+    assert.deepEqual(await readdir(root), []);
+    const { status, result } = await command(cli, root, env, 'install', input, flags);
+    assert.equal(status, 0, result.message);
+    assert.equal(result.cliPath, join(storage, 'bin/foundocs'));
+    assert.equal(result.cliVersion, packageVersion);
+    assert.deepEqual((await readdir(root)).sort(), ['.foundocs', 'FOUNDOCS.md', 'foundocs.json']);
+    assert.equal((await command(cli, root, env, 'install', { ...input, client }, flags)).result.reusedCredential, true);
+    const launcher = async args => JSON.parse((await exec(result.cliPath, args, { cwd: root, env })).stdout);
+    assert.equal((await launcher(result.cliArgs)).data.project.id, projectId);
+    assert.ok((await launcher([packageVersion, 'tools', '--root', root, ...flags])).includes('get_project_context'));
+    assert.match((await launcher([packageVersion, 'context', '--root', root, ...flags, 'question'])).result.data.output, /question/);
+    const count = requests.length;
+    const checked = await command(cli, root, env, 'doctor');
+    assert.equal(checked.result.skills.status, 'installed');
+    assert.match(checked.result.diagnostic.protocol, /CLI.*tools\/list.*get_project_context/);
+    assert.ok(requests.slice(count).includes('tools/list') && requests.slice(count).includes('tools/call'));
+    await rm(result.cliPath);
+    assert.equal((await command(cli, root, env, 'doctor')).result.stage, 'diagnostic');
+    const offline = { ...env, NODE_OPTIONS: '--import=' + blockNetwork };
+    assert.equal((await command(cli, root, offline, 'update')).result.runtime.status, 'cli');
+    assert.equal((await command(cli, root, offline, 'rollback')).result.status, 'rolled_back');
+    assert.equal((await command(cli, root, env, 'install', { ...input, client })).result.reusedCredential, true);
+  }
+  assert.equal(requests.filter(method => method === 'exchange').length, 6);
   assert.deepEqual(serverErrors, []);
-  t.diagnostic(`Packed ${packed.name}@${packed.version}; actual CLI and HTTP MCP passed for both clients. Dependencies resolved from local node_modules; host capability probes substituted.`);
+  t.diagnostic(`Packed ${packed.name}@${packed.version}; actual CLI and HTTP MCP passed for host and neutral clients. Dependencies resolved from local node_modules; host capability probes substituted.`);
 });

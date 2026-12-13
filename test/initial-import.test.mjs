@@ -105,6 +105,11 @@ test('review CLI uploads through the actual workspace bridge only after web appr
   await writeFile(join(root, 'foundocs.json'), JSON.stringify({ ...binding, workspace_id: workspace }));
   const offer = () => command('offer', '--client', 'codex', '--root', root, '--storage', base);
   await writeFile(join(root, 'AGENTS.md'), 'Foundocs managed policies');
+  await mkdir(join(root, '.foundocs/skills/foundocs'), { recursive: true });
+  await writeFile(join(root, '.foundocs/skills/foundocs/SKILL.md'), 'Installed skill');
+  for (const client of ['grok-bot', 'generic']) {
+    assert.deepEqual(await command('offer', '--client', client, '--root', root, '--storage', base), { offer: false });
+  }
   await mkdir(join(root, 'src'));
   assert.deepEqual(await offer(), { offer: false });
   assert.equal(searches, 0);

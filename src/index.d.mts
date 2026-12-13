@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/client';
 
-export type AgentClient = 'codex' | 'claude' | 'gemini';
+export type AgentClient = 'codex' | 'claude' | 'gemini' | 'grok-bot' | 'generic';
 
 export interface ProjectInstallInput {
   version: 1;
@@ -25,6 +25,9 @@ export class SetupError extends Error {
 
 export function install(root: string, input: ProjectInstallInput, options?: SetupOptions): Promise<{
   ok: true; status: 'configured'; root: string; changedFiles: string[]; reusedCredential: boolean;
+  client: { client: AgentClient; helper: string };
+  cliPath?: string; cliVersion?: string; cliArgs?: string[];
+  skills: { status: string; next: string; root?: string; paths?: string[] };
 }>;
 export function doctor(root: string, options?: SetupOptions): Promise<{
   ok: true; status: 'configured'; root: string; diagnostic: { status: string }; skills: { status: string };

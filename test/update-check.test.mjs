@@ -281,7 +281,7 @@ test('AC-34/36: simultaneous checks produce only one request and one prompt', as
   assert.deepEqual((await readdir(f.stateDirectory)).filter(name => !name.endsWith('.json')), []);
 });
 
-for (const client of ['.agents', '.claude']) {
+for (const client of ['.agents', '.claude', '.foundocs']) {
   test(`AC-33/37/38: copied ${client} checker CLI uses installed metadata, persists deferral and rejects another root`, async t => {
     const f = await fixture(t);
     const skill = join(f.root, client, 'skills/foundocs');

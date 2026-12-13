@@ -4,10 +4,13 @@ import metadata from '../package.json' with { type: 'json' };
 export const SKILL_NAME = 'foundocs-capture-knowledge';
 export const SKILL_FILES = ['SKILL.md', 'references/writing-guide.md'];
 
-export const clientSkillRoots = { codex: '.agents', claude: '.claude', gemini: '.agents' };
+export const clientSkillRoots = { codex: '.agents', claude: '.claude', gemini: '.agents', 'grok-bot': '.foundocs', generic: '.foundocs' };
+export const isClient = client => typeof client === 'string' && Object.hasOwn(clientSkillRoots, client);
+export const isNeutralClient = client => client === 'grok-bot' || client === 'generic';
+export const isCliOnly = client => client === 'gemini' || isNeutralClient(client);
 
 export function skillDirectory(client) {
-  if (!Object.hasOwn(clientSkillRoots, client)) throw new Error('Unsupported skill client');
+  if (!isClient(client)) throw new Error('Unsupported skill client');
   return `${clientSkillRoots[client]}/skills/${SKILL_NAME}`;
 }
 

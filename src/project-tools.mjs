@@ -1,3 +1,4 @@
+import { isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -7,6 +8,7 @@ import { openToolSession } from './bridge.mjs';
 import { globalToolOptions } from './global.mjs';
 
 export async function connectProjectClient(root, binding, clientName, storage) {
+  if (!isClient(clientName)) throw new SetupError('input', 'Unsupported --client.');
   if (binding.workspace_id) return openToolSession(await globalToolOptions(root, binding, clientName, storage));
   const options = { cwd: root, storageDir: storage };
   const manifest = await resolveRuntime(binding.project_id, options);

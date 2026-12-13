@@ -29,13 +29,15 @@ exit $LASTEXITCODE
 `;
 
 // Keep the executable prefix stable across versions and resolve code only inside private storage.
+export const launcherPath = storage => join(storage, 'bin', process.platform === 'win32' ? 'foundocs.ps1' : 'foundocs');
+
 export async function installLauncher(storage) {
   const bin = join(storage, 'bin');
   const runtimes = join(storage, 'cli');
   await privateDirectory(bin);
   await privateDirectory(runtimes);
   const windows = process.platform === 'win32';
-  const path = join(bin, windows ? 'foundocs.ps1' : 'foundocs');
+  const path = launcherPath(storage);
   const script = windows ? powershell : posix;
   const before = await textFile(path);
   if (before !== null && before !== script) {
@@ -46,4 +48,5 @@ export async function installLauncher(storage) {
   await atomicWrite(join(runtimes, metadata.version + '.node'), process.execPath + '\n');
   await atomicWrite(join(runtimes, 'entry.mjs'), await readFile(new URL('./launcher-entry.mjs', import.meta.url)));
   if (before === null) await atomicWrite(path, script, windows ? 0o600 : 0o700);
+  return path;
 }

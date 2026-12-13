@@ -5,7 +5,7 @@ description: Answer questions from a bound Foundocs project, consult project rul
 
 # Foundocs
 
-Read FOUNDOCS.md at the governing ROOT. HOST is codex, claude, or gemini (Gemini CLI and Antigravity). Run the pinned commands below directly. For an explicit workspace or legacy storage path, use its bin/foundocs. In PowerShell use `&` with bin/foundocs.ps1.
+Read FOUNDOCS.md at the governing ROOT. HOST is codex, claude, gemini (Gemini CLI and Antigravity), grok-bot, or generic. The last two read .foundocs/skills/ directly. Use the pinned CLI. For an explicit workspace or legacy storage path, use its bin/foundocs. In PowerShell use `&` with bin/foundocs.ps1.
 
 For project questions:
 
