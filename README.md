@@ -21,7 +21,7 @@ Copy the installation prompt from the Foundocs agent integration into the intend
 Open **에이전트 설정** in the intended Foundocs project.
 
 - **New installation:** Copy the complete project JSON from the installation prompt. Keep `version` (1), `projectId`, `workspaceId`, `attemptId`, `code`, `exchangeUrl` and `mcpUrl` together. The installer exchanges the one-time code for a credential stored outside the project.
-- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.4 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
+- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.5 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
 
 Keep keys, codes and installation JSON out of command arguments, shell history, project files and commits.
 
@@ -48,7 +48,7 @@ CLIENT_ID=grok-bot
 
 ### 3. Configure the host
 
-For a fresh 0.7.4 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.4 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
+For a fresh 0.7.5 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.5 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
 
 - **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
 - **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
@@ -59,9 +59,9 @@ For CLI clients, use the pinned launcher in the installed Foundocs skill. Keep t
 
 ```bash
 launcher="${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs"
-"$launcher" 0.7.4 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
-"$launcher" 0.7.4 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
-"$launcher" 0.7.4 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
+"$launcher" 0.7.5 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
+"$launcher" 0.7.5 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
+"$launcher" 0.7.5 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
 ```
 
 ### 4. Verify the connection
@@ -120,6 +120,8 @@ The `bot_profile` tool stores a default ID under `~/.config/foundocs/bots/` for 
 ## Update an existing connection
 
 Accept the update offered by your installed Foundocs skill. For a project installation you can also run `npx foundocs update --root "$PWD"`. This refreshes the installed skills and managed runtime pin using the existing credential. Reconnect the host when prompted.
+
+On Windows, updating from 0.7.4 replaces the original Foundocs `UserPromptSubmit` and `Stop` commands automatically. Restart the host to reload its hooks. If you manually edited a managed hook, reconcile the change before updating. Windows still skips the private checkpoint journal. Direct episode recording remains available.
 
 For a global installation run `npx foundocs workspace update --client CLIENT`, then use the refreshed workspace skill to relink each existing folder. Keep the original storage location if you configured one.
 

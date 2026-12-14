@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Choose a personal bot profile per folder and client, or override the author for one action on supported servers."
+    "summary": "Fix Windows PowerShell syntax errors in Claude Code and Codex project hooks during normal updates."
   },
   "type": "module",
   "bin": {
