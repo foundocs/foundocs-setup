@@ -47,7 +47,8 @@ function semanticAlternative(question, rows, dense) {
     (rows.length === 2 && !dense[0].complement) ||
     /\d/.test(question) ||
     rows.some((r) => r.score >= 1)
-  ) return;
+  )
+    return;
   const path = (r) => (r.source.scopedPath ?? r.source.path)?.replace(/^\//, '');
   const terms = new Set(question.toLowerCase().match(/[a-z][a-z0-9]*(?:\.[a-z]+)?/g) ?? []);
   const crossLanguage = !/[가-힣]/u.test(question) && terms.size >= 4 && /[가-힣]/u.test(dense[0].text);
@@ -56,7 +57,8 @@ function semanticAlternative(question, rows, dense) {
     const words = file.split(/[-_.]/);
     let weight = 0;
     for (const term of terms) {
-      if (term.length < 3 || /^(?:the|and|for|how|what|where|when|can|does|with|from|are)$/.test(term)) continue;
+      if (term.length < 3 || /^(?:the|and|for|how|what|where|when|can|does|with|from|are)$/.test(term))
+        continue;
       if (!r.project && term.includes('.') && r.text.toLowerCase().includes(term)) weight += 3;
       else if (words.includes(term) || words.includes(term.replace(/s$/, ''))) weight += 2;
       else if (term.length >= 6 && words.some((w) => w.startsWith(term.slice(0, 6)))) weight++;
@@ -77,6 +79,186 @@ function semanticAlternative(question, rows, dense) {
   return best;
 }
 
+function sourcePath(row) {
+  return (row.source.scopedPath ?? row.source.path)?.replace(/^\//, '');
+}
+
+// Two-syllable prefixes tolerate common Korean particles. These are only
+// coverage hints; they never replace the original question sent to search.
+function koreanPrefixes(question) {
+  return [...new Set((question.match(/[가-힣]{2,}/gu) ?? []).map((w) => w.slice(0, 2)))];
+}
+
+function needsCorroboration(question, rows) {
+  if (rows.length !== 1 || !rows[0].project || rows[0].score >= 1 || /\d/.test(question)) return false;
+  const keys = koreanPrefixes(question);
+  return keys.length >= 6 && keys.filter((k) => rows[0].text.includes(k)).length * 2 <= keys.length;
+}
+
+// A secondary vector citation is a navigation aid. Keep one contiguous
+// source span, using the same Unicode scalar offsets as the server.
+function focusAlternative(row, question) {
+  const { text, source } = row;
+  const chars = Array.from(text);
+  const limit = 96;
+  if (
+    chars.length <= limit ||
+    !Number.isSafeInteger(source.startOffset) ||
+    source.startOffset < 0 ||
+    source.endOffset - source.startOffset !== chars.length
+  )
+    return row;
+  const terms = [...koreanPrefixes(question), ...(question.toLowerCase().match(/[a-z]{4,}/g) ?? [])];
+  let start = 0,
+    best = -1;
+  for (let i = 0; i <= chars.length - limit; i++) {
+    if (i && !/\s/u.test(chars[i - 1])) continue;
+    const window = chars
+      .slice(i, i + limit)
+      .join('')
+      .toLowerCase();
+    const score =
+      terms.filter((t) => window.includes(t)).length + (i && /[.!?。\n]/u.test(chars[i - 2]) ? 0.5 : 0);
+    if (score > best) {
+      best = score;
+      start = i;
+    }
+  }
+  const startOffset = source.startOffset + start;
+  const excerpt = chars.slice(start, start + limit).join('');
+  if (!excerpt.trim()) return row;
+  return {
+    ...row,
+    text: excerpt,
+    source: { ...source, startOffset, endOffset: startOffset + limit },
+  };
+}
+
+// Give weak matches a distinct second source. Preserve the first two
+// citations when the lexical evidence is concentrated in a single file.
+function projectPrefix(question, rows, dense, verify) {
+  if (/\d/.test(question)) return;
+  const max = Math.max(...rows.map((r) => r.score));
+  const crossLanguage =
+    !/[가-힣]/u.test(question) &&
+    (question.match(/[a-z]+/gi)?.length ?? 0) >= 4 &&
+    (dense[0].text.match(/[가-힣]/gu)?.length ?? 0) >= 8;
+  // Lexical hits on names alone are unreliable across languages.
+  if (crossLanguage && max < 0.8) return [];
+  if (verify) return rows;
+  const keys = koreanPrefixes(question);
+  if (max >= 0.65 || keys.length < 5) return;
+  if (rows.length < 3) return rows.filter((r, i) => !i || sourcePath(r) !== sourcePath(rows[0]));
+  const paths = new Set(rows.map(sourcePath));
+  if (paths.size === 1) return rows.slice(0, 2);
+  const coverage = (row) => keys.filter((k) => row.text.includes(k)).length;
+  if (coverage(dense[1]) < coverage(dense[0])) return;
+  const supported = paths.size < rows.length || dense.some((d) => paths.has(sourcePath(d)));
+  if (supported && coverage(rows[1]) > 1 && coverage(dense[1]) <= coverage(rows[1])) return;
+  return rows.slice(0, 1);
+}
+
+function diverseCandidates(question, rows, dense, verify) {
+  if (!rows.length || dense.length < 2) return;
+  let prefix;
+  if (rows[0].project) {
+    prefix = projectPrefix(question, rows, dense, verify);
+    if (!prefix) return;
+  } else {
+    if (rows.length < 3) return;
+    prefix = rows[0].score >= 0.65 ? [rows[0], dense[0]] : [dense[0], rows[0]];
+  }
+  const selected = rows[0].project ? [...prefix] : [];
+  const used = new Set(selected.map(sourcePath));
+  const candidates = rows[0].project ? [...dense, ...rows] : [...prefix, ...dense.slice(1), ...rows.slice(1)];
+  for (const row of candidates) {
+    const path = sourcePath(row);
+    if (used.has(path)) continue;
+    used.add(path);
+    if (row.score !== undefined || !selected.length) selected.push(row);
+    else selected.push({ ...focusAlternative(row, question), complement: true });
+  }
+  return selected;
+}
+
+// Extract a single continuous line fragment from a five-line evidence
+// window. Its citation refers to the containing range, not inferred offsets.
+function windowText(block, terms) {
+  let text = '',
+    best = -1;
+  for (const line of block.split('\n')) {
+    const chars = Array.from(line.trim());
+    for (let i = 0; i < chars.length; i += 100) {
+      const part = chars
+        .slice(i, i + 150)
+        .join('')
+        .trim();
+      const lower = part.toLowerCase();
+      const score = terms.filter((t) => lower.includes(t)).length;
+      if (part && score > best) {
+        text = part;
+        best = score;
+      }
+      if (i + 150 >= chars.length) break;
+    }
+  }
+  return text;
+}
+
+function windowSources(data, question) {
+  if (!data?.complete || !data.output?.startsWith('Evidence: ') || !data.sources?.length) return [];
+  const blocks = data.output.split(/^(\/[^\n]+:\d+-\d+)\n/gm);
+  if (blocks.length < 3 || !/^Evidence: [^\n]*\n$/.test(blocks[0])) return [];
+  // Sources are unique and ordered by first occurrence. Repeated passages
+  // and header-like lines in the body make later boundaries ambiguous.
+  const sources = blocks.length === 1 + 2 * data.sources.length ? data.sources : data.sources.slice(0, 1);
+  const terms = [...koreanPrefixes(question), ...(question.toLowerCase().match(/[a-z]{3,}/g) ?? [])];
+  const alternatives = [];
+  for (const [i, source] of sources.entries()) {
+    const header = blocks[2 * i + 1].match(/^(\/.+):(\d+)-(\d+)$/u);
+    if (!header || source.path !== header[1] || !source.id) return [];
+    const start = Number(header[2]),
+      end = Number(header[3]);
+    if (start < 1 || !Number.isSafeInteger(end) || end < start || end - start > 4) return [];
+    const receipt = data.retrievals?.find((r) => r.contentId === source.id);
+    if (!Number.isSafeInteger(receipt?.version ?? source.version)) return [];
+    const text = windowText(blocks[2 * i + 2], terms);
+    if (text) alternatives.push({ source, lines: start + '-' + end, receipt, text, complement: true });
+  }
+  return alternatives;
+}
+
+// On vector-disabled collections, weak line hits may miss a phrase
+// split across lines. Spend one bounded read only on uncertain results.
+async function windowFallback(question, rows, read) {
+  if (
+    rows[0]?.project ||
+    (rows.length === 1 && rows[0].score >= 1) ||
+    /^--(?:ranked|terms)$/.test(question.trim())
+  )
+    return;
+  if (rows.length >= 3 && rows[0].score >= 0.5 && rows[2].score >= 0.7 * rows[0].score) return;
+  const reply = await read('explore_docs', {
+    command: 'evidence ' + JSON.stringify(question) + ' /docs',
+    maxChars: 16000,
+  });
+  if (reply.isError || !reply.structuredContent?.ok) return;
+  const alternatives = windowSources(reply.structuredContent.data, question);
+  if (!alternatives.length) return;
+  const paths = new Set(rows.map(sourcePath));
+  const shared = alternatives.filter((r) => paths.has(sourcePath(r)));
+  // If only the lead is confirmed, keep the other ranked passages.
+  if (shared.length === 1 && sourcePath(shared[0]) === sourcePath(rows[0])) return;
+  const result = rows.slice(0, 1);
+  const used = new Set(result.map(sourcePath));
+  for (const r of [...alternatives, ...rows.slice(1)]) {
+    if (used.has(sourcePath(r))) continue;
+    used.add(sourcePath(r));
+    result.push(r);
+  }
+  rows.splice(0, rows.length, ...result);
+}
+
 export async function rankedContext({ taskId, question, read, resultBody, semantic }) {
   const answer = await read('explore_docs', {
     command: 'evidence --ranked ' + JSON.stringify(question) + ' /docs',
@@ -88,10 +270,17 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   let route = 'keyword';
   const rows = lexical.rows.slice();
   let translated;
-  if (lexical.weak && semantic && !(rows[0]?.project && rows.length === 3 && rows[0].score > 1.1)) {
+  let vectorOff = !semantic;
+  const verify = !lexical.weak && semantic && needsCorroboration(question, rows);
+  if (
+    (lexical.weak || verify) &&
+    semantic &&
+    !(rows[0]?.project && rows.length === 3 && rows[0].score > 1.1)
+  ) {
     const reply = await read('semantic_search_docs', { query: question });
     if (reply.isError || reply.structuredContent?.ok === false) return raw(reply);
     const data = reply.structuredContent?.data;
+    vectorOff = data?.status === 'disabled';
     if (data?.status === 'ready' && data.items?.length) {
       route = rows.length ? 'hybrid' : 'semantic';
       const dense = data.items.map((source) => ({
@@ -99,9 +288,10 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
         text: source.excerpt,
         receipt: data.retrievals?.find((x) => x.contentId === source.id),
       }));
+      const diverse = diverseCandidates(question, rows, dense, verify);
       // A structured ranking already selects complementary passages. Use dense
       // agreement to break ties, and preserve distinct evidence on ambiguity.
-      if (rows[0]?.project) {
+      if (!diverse && rows[0]?.project) {
         // Reserve one slot for a distinct semantic result on ambiguous
         // project queries. Preserve numeric queries and avoid expanding a concise
         // answer unless both alternatives are weak.
@@ -120,7 +310,8 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
           !/[가-힣]/u.test(question) &&
           (question.match(/[a-z]+/gi)?.length ?? 0) >= 4 &&
           /[가-힣]/u.test(first.text)
-        ) translated = first;
+        )
+          translated = first;
         if (first.complement && rows.length === 3) {
           // Prefer distinct sources, then agreement with another dense hit.
           // For two passages from one alternative, keep the stronger one.
@@ -146,8 +337,9 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
           if (next > 0) rows.unshift(...rows.splice(next, 1));
         }
       }
-      const backup = rows[0]?.project && semanticAlternative(question, rows, dense);
-      if (backup) {
+      const backup = !diverse && rows[0]?.project && semanticAlternative(question, rows, dense);
+      if (diverse) rows.splice(0, rows.length, ...diverse);
+      else if (backup) {
         // Leave the displaced passages available if a duplicate is skipped.
         backup.complement = true;
         if (dense[0].complement) rows.splice(1, 0, dense[0], backup);
@@ -156,12 +348,15 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       } else {
         const position = rows[0]?.project
           ? Math.min(dense[0].complement ? 2 : 3, rows.length)
-          : rows[0]?.score >= 0.65 ? 1 : 0;
+          : rows[0]?.score >= 0.65
+            ? 1
+            : 0;
         rows.splice(position, 0, dense[0]);
         rows.splice(3, 0, ...dense.slice(1));
       }
     }
   }
+  if (lexical.weak && vectorOff) await windowFallback(question, rows, read);
   const items = [];
   for (const row of rows) {
     const { source, receipt, lines, text } = row;
@@ -179,7 +374,12 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
     )
       continue;
     if (!row.project && items.length && !lexical.weak && row.score < 0.79 * lexical.rows[0].score) continue;
-    if (!row.project && items.length === 2 && row.score !== undefined && row.score < 0.7 * lexical.rows[0].score)
+    if (
+      !row.project &&
+      items.length === 2 &&
+      row.score !== undefined &&
+      row.score < 0.7 * lexical.rows[0].score
+    )
       continue;
     if (items.length === 2 && row.score === undefined && !row.complement) continue;
     const path = source.scopedPath ?? source.path;
@@ -194,7 +394,8 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       )
     )
       continue;
-    const version = receipt?.version ?? source.version ?? Number(source.versionToken?.match(/:(\d+)"?$/)?.[1]);
+    const version =
+      receipt?.version ?? source.version ?? Number(source.versionToken?.match(/:(\d+)"?$/)?.[1]);
     if (!path || !Number.isSafeInteger(version)) return raw(answer);
     items.push({
       path,
@@ -209,7 +410,13 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
     if (index > 0) items.unshift(...items.splice(index, 1));
   }
   // Vector similarity is not a proof that a missing constraint was satisfied.
-  return { taskId, result: { ok: true, data: { route, weak: lexical.weak || !items.length, items } } };
+  return {
+    taskId,
+    result: {
+      ok: true,
+      data: { route, weak: lexical.weak || (verify && route === 'hybrid') || !items.length, items },
+    },
+  };
 }
 
 export function briefContext(answer) {
