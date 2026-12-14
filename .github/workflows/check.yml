@@ -29,3 +29,21 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: node --test test/windows-hooks.test.mjs
+      - run: npm run build
+      # Hosted images normally run as administrator. Exercise the actual CLI
+      # under a disposable standard account on this single-use Windows runner.
+      - name: Test a Windows update as a standard user
+        shell: powershell
+        run: |
+          $name = 'foundocs-ci'
+          $secret = ConvertTo-SecureString ('Tmp1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
+          $user = New-LocalUser -Name $name -Password $secret
+          try {
+            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+            $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $secret)
+            $child = Start-Process -FilePath (Get-Command node.exe).Source -Credential $credential -LoadUserProfile -WorkingDirectory $pwd.Path -ArgumentList '--test test/windows-update.test.mjs' -PassThru -Wait -RedirectStandardOutput ci-out.log -RedirectStandardError ci-err.log
+            Get-Content ci-out.log,ci-err.log
+            if ($child.ExitCode -ne 0) { throw "Standard user update failed ($($child.ExitCode))" }
+          } finally {
+            Remove-LocalUser -Name $name
+          }
