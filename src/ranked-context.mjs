@@ -37,6 +37,46 @@ function readRanked(data) {
   return { rows, weak: header.startsWith('Evidence: ranked weak') };
 }
 
+// A file name is a second signal when the first semantic match only
+// mentions the topic in passing. Keep the existing lead and one other
+// passage. Never displace exact numeric evidence.
+function semanticAlternative(question, rows, dense) {
+  if (
+    dense.length < 2 ||
+    rows.length < 2 ||
+    (rows.length === 2 && !dense[0].complement) ||
+    /\d/.test(question) ||
+    rows.some((r) => r.score >= 1)
+  ) return;
+  const path = (r) => (r.source.scopedPath ?? r.source.path)?.replace(/^\//, '');
+  const terms = new Set(question.toLowerCase().match(/[a-z][a-z0-9]*(?:\.[a-z]+)?/g) ?? []);
+  const crossLanguage = !/[가-힣]/u.test(question) && terms.size >= 4 && /[가-힣]/u.test(dense[0].text);
+  function relevance(r) {
+    const file = path(r)?.split('/').pop()?.toLowerCase().replace(/\.md$/, '') ?? '';
+    const words = file.split(/[-_.]/);
+    let weight = 0;
+    for (const term of terms) {
+      if (term.length < 3 || /^(?:the|and|for|how|what|where|when|can|does|with|from|are)$/.test(term)) continue;
+      if (!r.project && term.includes('.') && r.text.toLowerCase().includes(term)) weight += 3;
+      else if (words.includes(term) || words.includes(term.replace(/s$/, ''))) weight += 2;
+      else if (term.length >= 6 && words.some((w) => w.startsWith(term.slice(0, 6)))) weight++;
+    }
+    return weight;
+  }
+  const occupied = new Set([...rows, dense[0]].map(path));
+  let best;
+  let score = crossLanguage ? 0 : Math.max(1, ...rows.map(relevance));
+  for (const candidate of dense.slice(1)) {
+    if (!path(candidate) || occupied.has(path(candidate))) continue;
+    const weight = relevance(candidate);
+    if (weight > score) {
+      best = candidate;
+      score = weight;
+    }
+  }
+  return best;
+}
+
 export async function rankedContext({ taskId, question, read, resultBody, semantic }) {
   const answer = await read('explore_docs', {
     command: 'evidence --ranked ' + JSON.stringify(question) + ' /docs',
@@ -106,11 +146,20 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
           if (next > 0) rows.unshift(...rows.splice(next, 1));
         }
       }
-      const position = rows[0]?.project
-        ? Math.min(dense[0].complement ? 2 : 3, rows.length)
-        : rows[0]?.score >= 0.65 ? 1 : 0;
-      rows.splice(position, 0, dense[0]);
-      rows.splice(3, 0, ...dense.slice(1));
+      const backup = rows[0]?.project && semanticAlternative(question, rows, dense);
+      if (backup) {
+        // Leave the displaced passages available if a duplicate is skipped.
+        backup.complement = true;
+        if (dense[0].complement) rows.splice(1, 0, dense[0], backup);
+        else rows.splice(2, 0, backup, dense[0]);
+        rows.push(...dense.slice(1).filter((r) => r !== backup));
+      } else {
+        const position = rows[0]?.project
+          ? Math.min(dense[0].complement ? 2 : 3, rows.length)
+          : rows[0]?.score >= 0.65 ? 1 : 0;
+        rows.splice(position, 0, dense[0]);
+        rows.splice(3, 0, ...dense.slice(1));
+      }
     }
   }
   const items = [];
@@ -155,8 +204,9 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       retrievalId: receipt?.retrievalId,
     });
   }
-  if (translated && items.length === 3 && items[2].excerpt === translated.text && !items[2].lines) {
-    items.unshift(items.pop());
+  if (translated && items.length === 3) {
+    const index = items.findIndex((item) => !item.lines && item.excerpt === translated.text);
+    if (index > 0) items.unshift(...items.splice(index, 1));
   }
   // Vector similarity is not a proof that a missing constraint was satisfied.
   return { taskId, result: { ok: true, data: { route, weak: lexical.weak || !items.length, items } } };

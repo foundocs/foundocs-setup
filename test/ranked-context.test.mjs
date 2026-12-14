@@ -76,3 +76,44 @@ test('complement ambiguous results with a distinct source, protecting numbers an
   assert.equal((await search('What is the current scope?', 'three'))[0], 'one evidence 0');
   assert.equal((await search('Other', 'three', 'two', 0.9))[2], 'three evidence 2');
 });
+
+test('weak project search can use later vector evidence without expanding the response', async () => {
+  const run = async (question, { project = true, score = 0.5, middle = 'guide' } = {}) => {
+    const sources = ['policy', middle, 'overview'].map((id) => ({
+      path: '/docs/' + id + '.md', scopedPath: 'docs/' + id + '.md', version: 1, id,
+    }));
+    const rows = sources.map((s) => ({ path: s.scopedPath, line: 1, text: s.id + ' summary', score, project }));
+    const items = ['accounts', 'workspace-authentication', 'editor-permissions'].map((id) => ({
+      id, path: 'docs/' + id + '.md', version: 1, excerpt: '한국어 ' + id, startOffset: 0, endOffset: 4 + id.length,
+    }));
+    const calls = [];
+    const read = async (name) => {
+      calls.push(name);
+      const data = name === 'explore_docs'
+        ? { sources, complete: true, output: 'Evidence: ranked weak\n' + rows.map((r) => JSON.stringify(r)).join('\n') }
+        : { status: 'ready', items, retrievals: items.map((x) => ({ contentId: x.id, retrievalId: 'ref-' + x.id })) };
+      return { structuredContent: { ok: true, data } };
+    };
+    const answer = await compactContext({
+      taskId: 't', question, read, resultBody: (r) => r.structuredContent,
+      available: [{ name: 'explore_docs', description: 'evidence --ranked' }, { name: 'semantic_search_docs' }],
+    });
+    assert.deepEqual(calls, ['explore_docs', 'semantic_search_docs']);
+    const data = answer.result.data;
+    assert.equal(data.weak, true);
+    assert.ok(data.items.length <= 3);
+    return data.items;
+  };
+  const en = await run('How can we authenticate multiple workspaces?');
+  assert.equal(en[0].path, 'docs/accounts.md');
+  assert.equal(en[2].retrievalId, 'ref-workspace-authentication');
+  assert.equal(en[2].startOffset, 0);
+  const mixed = await run('Editor 권한을 어떻게 확인해?');
+  assert.equal(mixed[0].path, 'docs/policy.md');
+  assert.equal(mixed[2].path, 'docs/editor-permissions.md');
+  for (const rows of [
+    await run('Editor 20 권한'), await run('Editor 권한', { score: 1 }),
+    await run('Editor 권한', { middle: 'editor' }), await run('Editor 권한', { project: false }),
+    await run('Other 주제'),
+  ]) assert.ok(!rows.some((x) => x.path === 'docs/editor-permissions.md'));
+});
