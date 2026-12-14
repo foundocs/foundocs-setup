@@ -9,7 +9,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
 import { readCredential } from './auth.mjs';
-import { isClient, isCliOnly, isNeutralClient, skillAssets } from './skill-assets.mjs';
+import { isClient, isCliOnly, isNeutralClient, skillAssets, experimentalSearch } from './skill-assets.mjs';
 import { SetupError, atomicWrite, canonicalRoot, checkGitRoot, exchange, neutralGuidance, parseJson, planBoundSkills, privateDirectory, safeParent, textFile, validateUrl, withLock } from './setup.mjs';
 
 const version = packageInfo.version;
@@ -77,9 +77,9 @@ const legacyDescriptorHashes = new Map([
   ['foundocs-capture-knowledge/SKILL.md', '13dd143183a608d6a5fb37002f16de71473a21a63bca0903a9a8217812968f25'],
 ]);
 
-async function workspaceSkills(client) {
+async function workspaceSkills(client, preview = false) {
   const configuration = await readFile(new URL('../templates/workspace-configuration.md', import.meta.url), 'utf8');
-  return skillAssets(client).map(asset => asset.name.endsWith('/foundocs/references/configuration.md')
+  return skillAssets(client, preview).map(asset => asset.name.endsWith('/foundocs/references/configuration.md')
     ? { ...asset, content: configuration } : asset);
 }
 
@@ -270,9 +270,9 @@ export async function bindProject(action, args, options = {}) {
     if (pending && (action !== 'create' || pending.workspaceId !== ws.id || pending.client !== args.client || pending.name !== name || pending.previous !== previous)) {
       throw new SetupError('recovery', 'Resume the interrupted project creation with its original target.', { workspaceId: pending.workspaceId, name: pending.name, client: pending.client });
     }
-    const prepareSkills = async () => {
+    const prepareSkills = async (preview = false) => {
       const apply = await planBoundSkills(root, args.client,
-        join(dir, 'skills-' + (isNeutralClient(args.client) ? 'neutral' : args.client) + '-' + digest(root)), await workspaceSkills(args.client));
+        join(dir, 'skills-' + (isNeutralClient(args.client) ? 'neutral' : args.client) + '-' + digest(root)), await workspaceSkills(args.client, preview));
       await installLauncher(dirname(dir));
       return apply;
     };
@@ -280,7 +280,7 @@ export async function bindProject(action, args, options = {}) {
       const current = catalog.projects.find(item => item.id === binding.project_id);
       if (current && (!binding.workspace_id || binding.workspace_id === ws.id) && (current.id === project?.id || (action === 'create' && current.name === name))) {
         if (binding.workspace_id) {
-          const installSkills = await prepareSkills();
+          const installSkills = await prepareSkills(experimentalSearch(binding));
           await installSkills();
         }
         return { status: 'already_linked', workspace: catalog.workspace, project: current, ...workspaceAccess(args.client, ws.id) };
@@ -304,7 +304,9 @@ export async function bindProject(action, args, options = {}) {
     }
     if (await textFile(configPath) !== previous) fail('The folder binding changed during this request. Review it before retrying.');
     const mode = previous === null ? 0o644 : (await lstat(configPath)).mode & 0o777;
-    await atomicWrite(configPath, json({ ...binding, workspace_id: ws.id, project_id: project.id, session_history_since: new Date().toISOString() }), mode);
+    // Do not carry the previous project's opt-in into a new binding.
+    const { experimental: previousExperiment, ...retained } = binding ?? {};
+    await atomicWrite(configPath, json({ ...retained, workspace_id: ws.id, project_id: project.id, session_history_since: new Date().toISOString() }), mode);
     await installSkills();
     if (pending) await unlink(journal);
     return { status: 'linked', workspace: catalog.workspace, project: { id: project.id, name: project.name }, ...workspaceAccess(args.client, ws.id) };

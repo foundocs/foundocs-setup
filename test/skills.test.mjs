@@ -497,3 +497,24 @@ for (const client of ['claude', 'codex']) test(client + ': update adopts only ex
   await assert.rejects(install(edited.root, edited.input, edited.options), /Stop hook was modified/);
   assert.equal(await readFile(editedPath, 'utf8'), JSON.stringify(config));
 });
+
+test('project updates preserve configuration, select skills locally and revert cleanly', async t => {
+  const f = await fixture(t);
+  const file = join(f.root, 'foundocs.json');
+  const skill = join(f.root, '.agents/skills/foundocs/SKILL.md');
+  const guide = join(f.root, '.agents/skills/foundocs/references/global.md');
+  const config = experimental => JSON.stringify({ project_id: projectId, experimental, custom: { preserve: true } });
+  await writeFile(file, config(true));
+  await install(f.root, f.input, f.options);
+  assert.match(await readFile(skill, 'utf8'), /--compact --brief/);
+  assert.equal(await readFile(file, 'utf8'), config(true));
+  assert.match(await readFile(guide, 'utf8'), /expectedGlobalVersionToken/);
+  for (const value of [false, 'true', true, undefined]) {
+    await writeFile(file, config(value));
+    await updateSkills(f.root, offlineOptions(f));
+    assert.equal((await readFile(skill, 'utf8')).includes('--brief'), value === true);
+    assert.equal(await readFile(file, 'utf8'), config(value));
+    if (value !== true) await assert.rejects(readFile(guide), { code: 'ENOENT' });
+  }
+  assert.equal(f.calls.exchange, 1);
+});

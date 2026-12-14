@@ -89,6 +89,7 @@ globalThis.fetch = async (url, options) => {
   const requests = [];
   const issuedKeys = new Set(), authenticatedKeys = new Set();
   const serverErrors = [];
+  let advertiseRanking = false;
   const server = createServer(async (request, response) => {
     try {
       if (request.url === '/api/setup/workspaces/' + workspaceId + '/projects') {
@@ -119,11 +120,21 @@ globalThis.fetch = async (url, options) => {
       if (data.method.startsWith('notifications/')) { response.writeHead(202).end(); return; }
       let result;
       if (data.method === 'initialize') result = { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'packed-cli-fixture', version: '1' } };
-      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({ name, inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] } })) };
+      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({ name, ...(advertiseRanking && name === 'explore_docs' && { description: 'evidence --ranked' }), inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] } })) };
       else if (data.method === 'tools/call') {
         assert.equal(data.params.arguments.project_id, projectId);
         assert.ok(['get_project_context', 'explore_docs'].includes(data.params.name));
         const payload = data.params.name === 'explore_docs' ? { output: data.params.arguments.command } : { project: { id: projectId } };
+        if (payload.output?.startsWith('evidence --ranked ')) {
+          assert.equal(advertiseRanking, true);
+          Object.assign(payload, {
+            output: 'Evidence: ranked matched\n' + JSON.stringify({
+              path: 'docs/example.md', line: 1, score: 1, project: true, text: 'Opt-in example',
+            }) + '\n',
+            complete: true,
+            sources: [{ id: projectId, version: 1, path: '/docs/example.md', scopedPath: 'docs/example.md' }],
+          });
+        }
         const structuredContent = { ok: true, data: payload };
         result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
       } else throw new Error(`Unexpected MCP method: ${data.method}`);
@@ -214,6 +225,37 @@ globalThis.fetch = async (url, options) => {
       const question = 'What is "Foundocs"?';
       const answer = await exec(process.execPath, [cli, 'context', '--root', root, '--client', client, question], { cwd: root, env });
       assert.equal(JSON.parse(answer.stdout).result.data.output, 'evidence ' + JSON.stringify(question) + ' /docs');
+      // An older server cannot parse --ranked. An opt-in must remain usable
+      // before the server is upgraded or after a rollback.
+      const bindingPath = join(root, 'foundocs.json');
+      const bindingText = await readFile(bindingPath, 'utf8');
+      try {
+        const mode = async (...args) => JSON.parse((await exec(launcher,
+          [packageVersion, 'experimental', ...args, '--root', root], { env: launchEnv })).stdout);
+        assert.equal((await mode('status')).experimental, false);
+        assert.deepEqual(await mode('on'), { ok: true, experimental: true, changed: true });
+        const fallback = await exec(launcher, [packageVersion, 'context', '--root', root, '--client', client,
+          '--compact', '--brief', '--', question], { env: launchEnv });
+        assert.deepEqual(JSON.parse(fallback.stdout).result, JSON.parse(answer.stdout).result);
+        // Same installation and same server. Only the exact local flag may
+        // change the response, and --standard must not edit the binding.
+        advertiseRanking = true;
+        const ask = async (...flags) => (await exec(launcher, [packageVersion, 'context', '--root', root,
+          '--client', client, ...flags, '--', question], { env: launchEnv })).stdout;
+        const standard = JSON.parse(answer.stdout).result;
+        assert.equal(JSON.parse(await ask()).result.data.route, 'keyword');
+        assert.deepEqual(JSON.parse(await ask('--standard', '--brief')).result, standard);
+        assert.match(await ask('--brief'), /keyword\n.*example.md.*Opt-in example/);
+        assert.deepEqual(await mode('off'), { ok: true, experimental: false, changed: true });
+        assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);
+        for (const experimental of [false, 'true', 1, undefined]) {
+          await writeFile(bindingPath, JSON.stringify({ ...JSON.parse(bindingText), experimental }));
+          assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);
+        }
+      } finally {
+        advertiseRanking = false;
+        await writeFile(bindingPath, bindingText);
+      }
       const nested = join(root, 'src', '하위 directory'); await mkdir(nested, { recursive: true });
       await connect(nested, env);
       const oldEffects = join(directory, 'effects');

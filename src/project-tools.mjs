@@ -1,8 +1,9 @@
-import { isClient } from './skill-assets.mjs';
+import { ruleView } from './rule-view.mjs';
+import { experimentalSearch, isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { canonicalRoot, loadInstallation, SetupError, textFile, parseJson } from './setup.mjs';
+import { canonicalRoot, experimentalMode, loadInstallation, SetupError, textFile, parseJson } from './setup.mjs';
 import { resolveRuntime } from './runtime.mjs';
 import { openToolSession } from './bridge.mjs';
 import { globalToolOptions } from './global.mjs';
@@ -43,10 +44,15 @@ function resultBody(result) {
   return result.structuredContent ?? result.content;
 }
 
-async function context(client, available, projectId, question) {
+async function context(client, available, projectId, question, compact) {
   const taskId = randomUUID();
   const read = (name, args) => client.callTool({ name, arguments: { project_id: projectId,
     taskId, readId: randomUUID(), purpose: 'Answer a project question', ...args } });
+  if (compact) {
+    const { compactContext } = await import('./compact-context.mjs');
+    const response = await compactContext({ taskId, question, available, read, resultBody });
+    if (response) return response;
+  }
   if (available.some(tool => tool.name === 'semantic_search_docs')) {
     const result = await read('semantic_search_docs', { query: question });
     const data = result.structuredContent?.data;
@@ -67,12 +73,47 @@ async function updateNotice(client, tools, projectId, sessionId) {
   } catch { /* Update checks are advisory. */ }
 }
 
-export async function projectTools(operation, argv, defaultStorage) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: operation === 'context', options: { ...(operation === 'call' && { json: { type: 'string' } }), root: { type: 'string' }, name: { type: 'string' }, storage: { type: 'string' }, client: { type: 'string' }, 'session-id': { type: 'string' } } });
+export async function projectTools(operation, argv, defaultStorage, renderBrief = false) {
+  if (operation === 'experimental') {
+    const { values, positionals } = parseArgs({
+      args: argv, allowPositionals: true, options: { root: { type: 'string', multiple: true } },
+    });
+    const words = positionals[0] === 'mode' ? positionals.slice(1) : positionals;
+    const action = new Map([['켜줘', 'on'], ['꺼줘', 'off'], ['상태', 'status']]).get(words[0]) ?? words[0];
+    if (values.root?.length !== 1 || words.length !== 1 || !['on', 'off', 'status'].includes(action)) {
+      throw new SetupError('input', 'Use experimental on|off|status --root ABSOLUTE_PATH.');
+    }
+    return experimentalMode(values.root[0], action);
+  }
+  const flag = { type: 'boolean' };
+  const text = { type: 'string' };
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: operation === 'context',
+    options: {
+      root: text, name: text, storage: text, client: text, 'session-id': text,
+      ...(operation === 'context' && { brief: flag, standard: flag }),
+      ...(operation !== 'tools' && { compact: flag }),
+      ...(operation === 'call' && { json: text, rules: flag, 'known-rules': text }),
+    },
+  });
   const { root, binding } = await projectBinding(values.root ?? '');
   if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
     throw new SetupError('input', 'Provide a project question.');
   }
+  if (values.rules) {
+    if (values.name !== undefined || values.json !== undefined) throw new SetupError('input', 'Use --rules without --name or --json.');
+    values.name = 'get_rules_index';
+    values.compact = true;
+    values.json = JSON.stringify({ project_id: binding.project_id });
+  }
+  if (values['known-rules'] !== undefined &&
+      (!values.compact || values.name !== 'get_rules_index' || !values['session-id']?.trim())) {
+    throw new SetupError('input', '--known-rules needs a compact rules call and --session-id.');
+  }
+  // Resolve the opt-in from this binding on every invocation. Explicit
+  // flags left behind by an old skill cannot activate another project.
+  const preview = experimentalSearch(binding);
   let args;
   if (operation === 'call') {
     if (!values.name) throw new SetupError('input', 'Provide --name TOOL.');
@@ -97,11 +138,18 @@ export async function projectTools(operation, argv, defaultStorage) {
   try {
     const { tools } = await client.listTools();
     if (operation === 'context') {
+      const ranked = preview && !values.standard && tools.some(t => t.name === 'explore_docs' &&
+        typeof t.description === 'string' && t.description.includes('evidence --ranked')) &&
+        Array.from(positionals[0]).length <= 512;
       const [answer, update] = await Promise.all([
-        context(client, tools, binding.project_id, positionals[0]),
+        context(client, tools, binding.project_id, positionals[0], ranked),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;
+      if (ranked && values.brief && renderBrief) {
+        const { briefContext } = await import('./ranked-context.mjs');
+        return { rendered: briefContext(answer) };
+      }
       return answer;
     }
     if (!values.name) return tools.map(tool => tool.name);
@@ -113,13 +161,22 @@ export async function projectTools(operation, argv, defaultStorage) {
       tool.name !== 'check_session_update' && updateNotice(client, tools, binding.project_id, values['session-id']),
     ]);
     if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
-    return resultBody(result);
+    const body = resultBody(result);
+    if (!preview || !values.compact) return body;
+    if (tool.name === 'get_rules_index' && !result.isError) {
+      return ruleView(body, args, {session:values['session-id'], known:values['known-rules'],
+        root, workspace:binding.workspace_id, client:values.client ?? 'gemini', storage:values.storage ?? defaultStorage});
+    }
+    const { compactRead } = await import('./compact-context.mjs');
+    return compactRead(tool.name, args, body);
   } finally { await client.close(); }
 }
 
 export async function runToolCli(operation, args, storage) {
   try {
-    process.stdout.write(JSON.stringify(await projectTools(operation, args, storage)) + '\n');
+    const value = await projectTools(operation, args, storage, true);
+    const text = operation === 'context' && value.rendered !== undefined ? value.rendered : JSON.stringify(value);
+    process.stdout.write(text + '\n');
   } catch (error) {
     const safe = error instanceof SetupError ? { stage: error.stage, message: error.message, ...error.details }
       : { stage: 'local', message: 'Local operation failed. Check permissions and rerun; existing files and saved credentials are preserved.' };

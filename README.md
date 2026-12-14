@@ -21,7 +21,7 @@ Copy the installation prompt from the Foundocs agent integration into the intend
 Open **에이전트 설정** in the intended Foundocs project.
 
 - **New installation:** Copy the complete project JSON from the installation prompt. Keep `version` (1), `projectId`, `workspaceId`, `attemptId`, `code`, `exchangeUrl` and `mcpUrl` together. The installer exchanges the one-time code for a credential stored outside the project.
-- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.6 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
+- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.7 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
 
 Keep keys, codes and installation JSON out of command arguments, shell history, project files and commits.
 
@@ -48,7 +48,7 @@ CLIENT_ID=grok-bot
 
 ### 3. Configure the host
 
-For a fresh 0.7.6 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.6 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
+For a fresh 0.7.7 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.7 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
 
 - **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
 - **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
@@ -59,9 +59,9 @@ For CLI clients, use the pinned launcher in the installed Foundocs skill. Keep t
 
 ```bash
 launcher="${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs"
-"$launcher" 0.7.6 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
-"$launcher" 0.7.6 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
-"$launcher" 0.7.6 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
+"$launcher" 0.7.7 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
+"$launcher" 0.7.7 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
+"$launcher" 0.7.7 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
 ```
 
 ### 4. Verify the connection
@@ -88,6 +88,33 @@ Workspace registrations are separate per client. Read the private workspace skil
 npx foundocs doctor --root "$PWD"
 npx foundocs context --client codex --root "$PWD" "How does this project handle releases?"
 ```
+
+Search experiments are off by default. Keep the existing keys in the governing project's `foundocs.json` and add the top-level boolean `"experimental": true`. Strings, numbers and missing values leave the project on the standard path. Committing this file enables the setting for other checkouts with a compatible CLI. It does not enable vector indexing.
+
+Ask your agent “experimental mode 켜줘” or “experimental mode 꺼줘”. For a read-only check, ask “experimental mode 상태 알려줘”. The CLI also accepts these commands from the project root.
+
+```sh
+foundocs experimental on --root "$PWD"
+foundocs experimental status --root "$PWD"
+foundocs experimental off --root "$PWD"
+```
+
+The command uses only the existing `foundocs.json` in that exact directory. It prints `experimental` and `changed` without sending a request to the server. Switching off stores `false`. The command leaves installed skills and workspace settings alone.
+
+The pinned CLI reads the setting on every call. Remove the property or set it to false to restore standard JSON and search even with preview flags. Run `update --root` with the same package after a change to refresh project skill text. Global workspace defaults stay standard. A project switch starts without the previous project's opt-in.
+
+When enabled and supported by the server, `context` returns short cited JSON. Add `--brief` for text. Use `context --standard` for the unmodified search and JSON on a single call, including for scripts or to check an insufficient weak keyword match. It takes precedence over preview flags and never changes project settings. On older servers it keeps the original JSON. Without semantic results it uses keyword evidence. It tries lexical evidence first and uses semantic search when available for ambiguous or weak matches. Check `result.data.weak` and individual `truncated` flags before relying on an excerpt. Each item carries a scoped path, a line range or offsets, and the retrieval ID when provided. Reuse the returned task ID for feedback. Unrecognized responses and continuation pages retain the original tool format.
+
+For opted-in projects, `call --compact` trims preview and index-v2 metadata and removes redundant project fields on document reads. Use the default JSON for complete records and scripts. Existing commands, writes and the JavaScript API keep their contracts.
+
+For an opted-in project, `call --rules` reads the root rules index with the same project binding. Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
+
+```sh
+npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID"
+npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID" --known-rules "$STAMP"
+```
+
+Only send the stamp while the previous rows are available. `data.unchanged` means the index matches. It says nothing about rule bodies. If context was lost, omit the stamp to recover the rows. Each directory is a pair of name and description. Each rule lists file, title, summary and optionally tags. For a folder, use `call --compact --name get_rules_index` with its usual JSON and a separate stamp. Pagination, missing descriptions, legacy responses, errors and unknown fields retain their original shape. No rule data is cached on disk by this command.
 
 Use `--client gemini` for Gemini CLI and Antigravity. The installed skill includes the pinned launcher command for `context`, `tools` and `call`. The launcher uses the Node executable selected at install time. If that Node is removed, run the pinned package’s `update --root` using an installed Node (for a global install, run `workspace update` with its original client and storage). Short, non-sensitive tool inputs can use `--json`; use stdin for large or sensitive JSON. `call --session-id UUID` checks for an update on first use, with any notice on stderr. Run `npx foundocs --help` for all commands.
 
