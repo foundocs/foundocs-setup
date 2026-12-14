@@ -61,6 +61,18 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       // A structured ranking already selects complementary passages. Use dense
       // agreement to break ties, and preserve distinct evidence on ambiguity.
       if (rows[0]?.project) {
+        // If a dense passage recovers a subject absent from a weak tail,
+        // preserve it alongside the two strongest lexical alternatives.
+        const first = dense[0];
+        const pathOf = (row) => (row.source.scopedPath ?? row.source.path)?.replace(/^\//, '');
+        const topic = question.toLowerCase().match(/[a-z][a-z0-9_]+|[가-힣]{2,}/)?.[0]
+          ?.replace(/(?:에서|이랑|랑|은|는|을|를|에|의|과|와|가|이)$/u, '');
+        const tail = rows[2];
+        const coversSubject = topic?.length >= 2 && first.text.toLowerCase().includes(topic)
+          && !(tail && (tail.text + ' ' + pathOf(tail)).toLowerCase().includes(topic));
+        first.complement = rows.length >= 2 && !rows.some(r => pathOf(r) === pathOf(first))
+          && rows.every(r => r.score < 0.75) && !/[0-9]/.test(question)
+          && (!tail || coversSubject);
         const agrees = (r) =>
           dense.some(
             (d) =>
@@ -74,7 +86,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
           if (next > 0) rows.unshift(...rows.splice(next, 1));
         }
       }
-      rows.splice(rows[0]?.project ? Math.min(3, rows.length) : rows[0]?.score >= 0.65 ? 1 : 0, 0, dense[0]);
+      rows.splice(rows[0]?.project ? Math.min(dense[0].complement ? 2 : 3, rows.length) : rows[0]?.score >= 0.65 ? 1 : 0, 0, dense[0]);
       rows.splice(3, 0, ...dense.slice(1));
     }
   }
@@ -97,7 +109,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
     if (!row.project && items.length && !lexical.weak && row.score < 0.79 * lexical.rows[0].score) continue;
     if (!row.project && items.length === 2 && row.score !== undefined && row.score < 0.7 * lexical.rows[0].score)
       continue;
-    if (items.length === 2 && row.score === undefined) continue;
+    if (items.length === 2 && row.score === undefined && !row.complement) continue;
     const path = source.scopedPath ?? source.path;
     // Do not spend a second citation on a near duplicate from the same file.
     const words = new Set(text.toLowerCase().match(/[\p{L}\p{N}_]+/gu));

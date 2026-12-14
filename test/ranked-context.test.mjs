@@ -54,3 +54,20 @@ test('semantic agreement breaks close project ties while keeping a different con
   assert.equal(answer.result.data.route,'hybrid');
   assert.deepEqual(answer.result.data.items.map(i=>i.excerpt),['two evidence','one evidence']);
 });
+
+test('a new dense subject can replace weak third evidence, preserving numbers and path matches', async () => {
+  async function search(question, tail) {
+    const sources=['one','two',tail,'four'].map(id=>({path:'/docs/'+id+'.md',scopedPath:'docs/'+id+'.md',version:1,id}));
+    const rows=sources.slice(0,3).map((s,i)=>({path:s.scopedPath,line:2,text:s.id+' evidence',project:true,score:.55-i*.06}));
+    const read=async name=>({structuredContent:{ok:true,data:name==='explore_docs'?
+      {sources,complete:true,output:'Evidence: ranked weak\n'+rows.map(r=>JSON.stringify(r)).join('\n')}:
+      {status:'ready',items:[{...sources[3],excerpt:'fixture details',startOffset:0,endOffset:15}]}}});
+    const answer=await compactContext({taskId:'t',question,read,resultBody:r=>r.structuredContent,
+      available:[{name:'explore_docs',description:'evidence --ranked'},{name:'semantic_search_docs'}]});
+    return answer.result.data.items.map(i=>i.excerpt);
+  }
+  assert.deepEqual(await search('Fixture에서 누가 실행해?', 'three'), ['one evidence','two evidence','fixture details']);
+  assert.equal((await search('Fixture 24', 'three'))[2], 'three evidence');
+  assert.equal((await search('Fixture', 'fixture-guide'))[2], 'fixture-guide evidence');
+  assert.equal((await search('Other', 'three'))[2], 'three evidence');
+});
