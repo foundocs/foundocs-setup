@@ -56,12 +56,12 @@ test('semantic agreement breaks close project ties while keeping a different con
 });
 
 test('complement ambiguous results with a distinct source, protecting numbers and avoiding duplicates', async () => {
-  async function search(question, tail, middle="two", score=0.49) {
+  async function search(question, tail, middle="two", score=0.49, excerpt="fixture details") {
     const sources=['one',middle,tail,'four'].map(id=>({path:'/docs/'+id+'.md',scopedPath:'docs/'+id+'.md',version:1,id}));
     const rows=sources.slice(0,3).map((s,i)=>({path:s.scopedPath,line:2,text:s.id+' evidence '+i,project:true,score:i===1?score:.55-i*.06}));
     const read=async name=>({structuredContent:{ok:true,data:name==='explore_docs'?
       {sources,complete:true,output:'Evidence: ranked weak\n'+rows.map(r=>JSON.stringify(r)).join('\n')}:
-      {status:'ready',items:[{...sources[3],excerpt:'fixture details',startOffset:0,endOffset:15}]}}});
+      {status:'ready',items:[{...sources[3],excerpt,startOffset:0,endOffset:excerpt.length}]}}});
     const answer=await compactContext({taskId:'t',question,read,resultBody:r=>r.structuredContent,
       available:[{name:'explore_docs',description:'evidence --ranked'},{name:'semantic_search_docs'}]});
     return answer.result.data.items.map(i=>i.excerpt);
@@ -71,5 +71,8 @@ test('complement ambiguous results with a distinct source, protecting numbers an
   assert.equal((await search('Other', 'four'))[2], 'four evidence 2');
   assert.equal((await search('Other', 'three', 'one'))[1], 'three evidence 2');
   assert.equal((await search('Other', 'two'))[1], 'two evidence 1');
+  const translated = await search('What is the current scope?', 'three', 'two', .49, '현재 적용되는 범위');
+  assert.deepEqual(translated, ['현재 적용되는 범위', 'one evidence 0', 'three evidence 2']);
+  assert.equal((await search('What is the current scope?', 'three'))[0], 'one evidence 0');
   assert.equal((await search('Other', 'three', 'two', 0.9))[2], 'three evidence 2');
 });

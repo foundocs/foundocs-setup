@@ -47,6 +47,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   if (!lexical || answer.isError || answer.structuredContent?.ok === false) return raw(answer);
   let route = 'keyword';
   const rows = lexical.rows.slice();
+  let translated;
   if (lexical.weak && semantic && !(rows[0]?.project && rows.length === 3 && rows[0].score > 1.1)) {
     const reply = await read('semantic_search_docs', { query: question });
     if (reply.isError || reply.structuredContent?.ok === false) return raw(reply);
@@ -71,6 +72,15 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
           !rows.some((r) => pathOf(r) === pathOf(first)) &&
           rows.every((r) => r.score < (rows.length === 2 ? 0.7 : 0.8)) &&
           !/\d/.test(question);
+        // In a Latin-script question over Korean prose the lexical matches
+        // often consist of incidental product names. Rerank only after the
+        // normal source, duplicate and scope checks have selected the set.
+        if (
+          first.complement &&
+          !/[가-힣]/u.test(question) &&
+          (question.match(/[a-z]+/gi)?.length ?? 0) >= 4 &&
+          /[가-힣]/u.test(first.text)
+        ) translated = first;
         if (first.complement && rows.length === 3) {
           // Prefer distinct sources, then agreement with another dense hit.
           // For two passages from one alternative, keep the stronger one.
@@ -144,6 +154,9 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       excerpt: text,
       retrievalId: receipt?.retrievalId,
     });
+  }
+  if (translated && items.length === 3 && items[2].excerpt === translated.text && !items[2].lines) {
+    items.unshift(items.pop());
   }
   // Vector similarity is not a proof that a missing constraint was satisfied.
   return { taskId, result: { ok: true, data: { route, weak: lexical.weak || !items.length, items } } };
