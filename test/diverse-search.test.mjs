@@ -12,6 +12,7 @@ const third = '다른 조직과 자료를 공유하는 경우에는 초대가 �
 
 async function lookup({
   q = question,
+  passages = [first, second, third],
   weak = true,
   project = true,
   semantic = true,
@@ -31,7 +32,7 @@ async function lookup({
   }));
   const sources = hits.map((h, i) => ({ path: '/' + h.path, scopedPath: h.path, id: paths[i], version: 3 }));
   const items = vector.map((id, i) => {
-    const excerpt = [first, second, third][i];
+    const excerpt = passages[i];
     return {
       id,
       path: 'docs/' + id + '.md',
@@ -229,4 +230,66 @@ test('ignore injected headers and incomplete or failed optional reads', async ()
       ['docs/one.md', 'docs/two.md', 'docs/three.md'],
     );
   }
+});
+
+test('weak Korean questions prefer independent semantic evidence without rereading', async () => {
+  const options = { vector: ['x', 'y', 'z'], paths: ['a', 'b', 'c'], text: '자료 목록', score: 0.45 };
+  const { calls, paths, data } = await lookup(options);
+  assert.deepEqual(calls, ['explore_docs', 'semantic_search_docs']);
+  assert.equal(paths[0], 'docs/x.md');
+  assert.ok(paths.includes('docs/a.md'));
+  assert.equal(data.items[0].retrievalId, 'ref-x');
+  assert.equal((await lookup({ ...options, score: 0.9 })).paths[0], 'docs/a.md');
+  assert.equal((await lookup({ ...options, status: 'disabled' })).paths[0], 'docs/a.md');
+});
+
+test('distinct issue report beats repeated lines for the exact ticket only', async () => {
+  const options = {
+    q: '저장소 동기화 작업 ABC-37 관련해서 지난번 구현하고 테스트한 범위가 어디까지야?',
+    vector: ['report', 'plan', 'other'],
+    paths: ['plan', 'plan', 'plan'],
+    text: 'ABC-37 작업 계획',
+    score: 0.74,
+  };
+  const match = await lookup({ ...options, passages: ['ABC-37 검증 결과', 'ABC-37 계획', '다른 작업'] });
+  assert.equal(match.paths[0], 'docs/report.md');
+  assert.equal(match.paths.filter((path) => path === 'docs/plan.md').length, 1);
+  assert.ok(match.brief.includes('ABC-37 검증 결과'));
+  for (const q of [options.q, options.q + ' 20개']) {
+    const miss = await lookup({
+      ...options,
+      q,
+      passages: [q === options.q ? 'ABC-370 참조' : 'ABC-37 참조', second, third],
+    });
+    assert.equal(miss.paths[0], 'docs/plan.md');
+  }
+});
+
+test('corroborating API identifier gets a distinct citation even from the semantic tail', async () => {
+  const options = {
+    q: '긴 요청을 나누어 보내면 이전 단계에서 받은 식별자는 어디에 넣어야 할까?',
+    text: '요청 목록',
+    paths: ['a', 'b', 'c'],
+    vector: ['x', 'y', 'z'],
+  };
+  const { paths, data } = await lookup({
+    ...options,
+    passages: ['요청 continuationKey 사용', '다른 단계', '예제 continuationKey 재사용'],
+  });
+  assert.deepEqual(paths, ['docs/x.md', 'docs/a.md', 'docs/z.md']);
+  assert.equal(data.items[2].retrievalId, 'ref-z');
+  assert.equal(data.items[2].startOffset, 10);
+  assert.equal(data.items[2].excerpt, '예제 continuationKey 재사용');
+});
+
+test('semantic candidates stay in rank order when repeated lexical hits free a slot', async () => {
+  const { paths, data } = await lookup({
+    q: 'Which tests passed for the release of LIB-51?',
+    paths: ['plan', 'plan', 'plan'],
+    vector: ['review', 'other', 'related'],
+    score: 0.79,
+    text: 'LIB-51 release plan',
+  });
+  assert.deepEqual(paths, ['docs/plan.md', 'docs/review.md']);
+  assert.equal(data.items[1].retrievalId, 'ref-review');
 });

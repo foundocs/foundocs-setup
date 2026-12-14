@@ -259,6 +259,60 @@ async function windowFallback(question, rows, read) {
   rows.splice(0, rows.length, ...result);
 }
 
+// For a long Korean question, a few literal matches may be incidental.
+// Promote the semantic lead when the keyword answer is weak and lacks
+// independent support. Reuse an existing line citation whenever possible.
+function koreanProjectOrder(question, lexical, rows, dense) {
+  const lead = lexical.rows[0];
+  if (!lead?.project || !lexical.weak || lead.score >= 0.8) return;
+  const keys = koreanPrefixes(question);
+  if (keys.length < 5) return;
+  const first = dense[0];
+  const path = sourcePath(first);
+  const index = rows.findIndex((r) => sourcePath(r) === path);
+  if (!path || index <= 0) return;
+  const numbers = (text) => text.toLowerCase().match(/[a-z]+[-_]\d+|\d+/g) ?? [];
+  const ids = numbers(question);
+  const ticket = ids.length > 0 && ids.every((id) => /^[a-z]/.test(id) && numbers(first.text).includes(id));
+  const coverage = keys.filter((k) => lead.text.includes(k)).length;
+  if (!ticket) {
+    if (/\d/.test(question) || lead.score >= 0.62 || !coverage || coverage * 2 > keys.length) return;
+    const supported = (r) => dense.some((d) => sourcePath(d) === sourcePath(r));
+    if (supported(lead)) return;
+    // For two weak lines, a document-level match alone is insufficient.
+    // Require some shared wording between that line and its vector passage.
+    const challenger = rows[index];
+    if (
+      challenger.project &&
+      challenger.score < 0.5 &&
+      !keys.some((k) => challenger.text.includes(k) && first.text.includes(k))
+    )
+      return;
+    // Avoid pushing out a distinct top-three result for a multi-term lookup.
+    if (
+      index >= 3 &&
+      (coverage * 3 > keys.length ||
+        lexical.rows.some(supported) ||
+        (question.match(/[a-z]+/gi)?.length ?? 0) > 1)
+    )
+      return;
+  }
+  rows.unshift(...rows.splice(index, 1));
+  if (ticket || coverage * 3 > keys.length) return;
+  // Independent passages naming the same API symbol can disambiguate a
+  // generic word such as “ID”. Keep the lexical lead as a counterweight.
+  const symbols = (text) => text.match(/\b(?:[a-z]+[A-Z]\w+|\w+_\w+)\b/g) ?? [];
+  const names = new Set(symbols(first.text));
+  const agreement = dense
+    .slice(1)
+    .find(
+      (d) =>
+        sourcePath(d) !== path &&
+        sourcePath(d) !== sourcePath(lead) &&
+        symbols(d.text).some((word) => names.has(word)),
+    );
+  if (agreement) rows.splice(2, 0, { ...focusAlternative(agreement, question), complement: true });
+}
 export async function rankedContext({ taskId, question, read, resultBody, semantic }) {
   const answer = await read('explore_docs', {
     command: 'evidence --ranked ' + JSON.stringify(question) + ' /docs',
@@ -269,7 +323,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   if (!lexical || answer.isError || answer.structuredContent?.ok === false) return raw(answer);
   let route = 'keyword';
   const rows = lexical.rows.slice();
-  let translated;
+  let translated, primary;
   let vectorOff = !semantic;
   const verify = !lexical.weak && semantic && needsCorroboration(question, rows);
   if (
@@ -288,6 +342,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
         text: source.excerpt,
         receipt: data.retrievals?.find((x) => x.contentId === source.id),
       }));
+      primary = sourcePath(dense[0]);
       const diverse = diverseCandidates(question, rows, dense, verify);
       // A structured ranking already selects complementary passages. Use dense
       // agreement to break ties, and preserve distinct evidence on ambiguity.
@@ -352,8 +407,10 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
             ? 1
             : 0;
         rows.splice(position, 0, dense[0]);
-        rows.splice(3, 0, ...dense.slice(1));
+        // A rejected duplicate can free a slot. Always try the semantic lead first.
+        rows.splice(Math.max(3, position + 1), 0, ...dense.slice(1));
       }
+      koreanProjectOrder(question, lexical, rows, dense);
     }
   }
   if (lexical.weak && vectorOff) await windowFallback(question, rows, read);
@@ -361,6 +418,24 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   for (const row of rows) {
     const { source, receipt, lines, text } = row;
     if (items.length === 3) break;
+    // Keep different constraints from a corroborated source, but do not let
+    // one competing file occupy several slots in an uncertain answer.
+    if (
+      primary &&
+      lexical.weak &&
+      lexical.rows[0]?.project &&
+      items.some((i) => i.path === sourcePath(row))
+    ) {
+      if (sourcePath(row) !== primary) continue;
+      if (row.score < 0.5 && !/\d/.test(question)) {
+        const matches = koreanPrefixes(question).filter((key) => text.includes(key));
+        if (
+          matches.length >= 2 &&
+          items.some((i) => i.path === primary && matches.every((key) => i.excerpt.includes(key)))
+        )
+          continue;
+      }
+    }
     if (items.some((i) => i.excerpt.includes(text) || text.includes(i.excerpt))) continue;
     if (
       items.length &&
