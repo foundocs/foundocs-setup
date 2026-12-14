@@ -6,7 +6,7 @@ Read this guide when a meaningful create or update is needed. The live MCP schem
 
 Write a concise statement of the rule, decision or learning, its scope or application conditions, and evidence. Evidence can be an inspected file or test result, a verified source link, or the date and substance of the user's explicit project statement or instruction. Label uninspected project statements as user-provided context; they do not require code verification. Never portray them as independently verified or add unstated details or reasons. Store basic project context in `learnings`, confirmed choices in `decisions`, and lasting behavioral instructions and preferences in `rules`. Group closely related facts by topic.
 
-For a decision, lead with the current choice and its practical effect. Group related questions and answers, separating later changes from the original agreement. Link to the detailed topic document when available. For presentation choices and existing HTML artifacts, follow [the discussion guide](../../foundocs/references/documents.md#writing-up-a-decision).
+For a decision, lead with the current choice and its practical effect. Group related questions and answers, separating later changes from the original agreement. Link to the detailed topic document when available. For presentation choices and existing HTML artifacts, follow [the discussion guide](../../foundocs/references/documents.md#discussion-and-delivery).
 
 Use a title and `tldr` that identify what future work should retrieve, with a few useful user tags. When preserving tags in a full write, copy the returned `userTags` into `tags`. The effective read list `tags` includes an automatic category tag. A user tag with the same spelling remains a user tag. Legacy reads have only authored `tags`. Keep `bodyMarkdown` focused on the knowledge; send metadata through the MCP fields instead of reproducing a local frontmatter/index workflow. Preserve existing metadata unless a meaningful correction is needed.
 
@@ -16,11 +16,11 @@ Use `create_doc` with a `.md` path under the matching `docs/knowledge/<category>
 
 The three category roots are fixed. Reuse an existing topical folder before creating another; nested paths such as `docs/knowledge/learnings/auth/session-expiry.md` and direct-root files such as `docs/knowledge/rules/testing.md` are both valid. Group related information rather than producing one small file or near-duplicate folder per fact. Do not change category merely to place an item in a convenient folder.
 
-For project discussion capture and other documents within the user's request or approval, use `kind: "document"`, `category: null` and a path under `docs/` ending in `.md`, unless the user specified another destination or format or repository spec conventions apply. Follow the [document authorization policy](../../foundocs/references/documents.md#document-authorization) before creating or editing a document; this knowledge-writing guide does not grant that permission. These are Foundocs logical paths, not local files.
+For project discussion capture and other documents within the user's request or approval, use `kind: "document"`, `category: null` and a path under `docs/` ending in `.md`, unless the user specified another destination or format or repository spec conventions apply. Follow the [document authorization policy](../../foundocs/references/documents.md) before creating or editing a document; this knowledge-writing guide does not grant that permission. These are Foundocs logical paths, not local files.
 
 ## Existing items
 
-If the relevant knowledge is global or an original linked to global knowledge, follow [the global approval workflow](../../foundocs/references/documents.md#global-documents-and-knowledge) for any edit or move. Ordinary automatic capture authorizes writes to project-only knowledge.
+If the relevant knowledge is global or an original linked to global knowledge, follow [the global approval workflow](../../foundocs/references/global.md) for any edit or move. Ordinary automatic capture authorizes writes to project-only knowledge.
 
 Read the current target before changing it. Use `update_doc` with the ID and observed `versionToken`; send only changed metadata and either a complete `bodyMarkdown` or sequential exact edits, never both. Each edit's `oldText` must match exactly once at that step. Read the full body before replacing it; do not replace unread text with a search excerpt or partial chunk. The original creation date is immutable.
 

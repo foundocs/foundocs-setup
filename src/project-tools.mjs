@@ -1,3 +1,6 @@
+import { ruleView } from './rule-view.mjs';
+import { briefContext } from './ranked-context.mjs';
+import { compactContext, compactRead } from './compact-context.mjs';
 import { isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -43,10 +46,14 @@ function resultBody(result) {
   return result.structuredContent ?? result.content;
 }
 
-async function context(client, available, projectId, question) {
+async function context(client, available, projectId, question, compact) {
   const taskId = randomUUID();
   const read = (name, args) => client.callTool({ name, arguments: { project_id: projectId,
     taskId, readId: randomUUID(), purpose: 'Answer a project question', ...args } });
+  if (compact) {
+    const response = await compactContext({ taskId, question, available, read, resultBody });
+    if (response) return response;
+  }
   if (available.some(tool => tool.name === 'semantic_search_docs')) {
     const result = await read('semantic_search_docs', { query: question });
     const data = result.structuredContent?.data;
@@ -68,10 +75,21 @@ async function updateNotice(client, tools, projectId, sessionId) {
 }
 
 export async function projectTools(operation, argv, defaultStorage) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: operation === 'context', options: { ...(operation === 'call' && { json: { type: 'string' } }), root: { type: 'string' }, name: { type: 'string' }, storage: { type: 'string' }, client: { type: 'string' }, 'session-id': { type: 'string' } } });
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: operation === 'context', options: { ...(operation === 'context' && { brief: { type: 'boolean' } }), ...(operation !== 'tools' && { compact: { type: 'boolean' } }), ...(operation === 'call' && { json: { type: 'string' }, rules: { type: 'boolean' }, 'known-rules': { type: 'string' } }), root: { type: 'string' }, name: { type: 'string' }, storage: { type: 'string' }, client: { type: 'string' }, 'session-id': { type: 'string' } } });
+  if (values.brief) values.compact = true;
   const { root, binding } = await projectBinding(values.root ?? '');
   if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
     throw new SetupError('input', 'Provide a project question.');
+  }
+  if (values.rules) {
+    if (values.name !== undefined || values.json !== undefined) throw new SetupError('input', 'Use --rules without --name or --json.');
+    values.name = 'get_rules_index';
+    values.compact = true;
+    values.json = JSON.stringify({ project_id: binding.project_id });
+  }
+  if (values['known-rules'] !== undefined &&
+      (!values.compact || values.name !== 'get_rules_index' || !values['session-id']?.trim())) {
+    throw new SetupError('input', '--known-rules needs a compact rules call and --session-id.');
   }
   let args;
   if (operation === 'call') {
@@ -98,7 +116,7 @@ export async function projectTools(operation, argv, defaultStorage) {
     const { tools } = await client.listTools();
     if (operation === 'context') {
       const [answer, update] = await Promise.all([
-        context(client, tools, binding.project_id, positionals[0]),
+        context(client, tools, binding.project_id, positionals[0], values.compact),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;
@@ -113,13 +131,20 @@ export async function projectTools(operation, argv, defaultStorage) {
       tool.name !== 'check_session_update' && updateNotice(client, tools, binding.project_id, values['session-id']),
     ]);
     if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
-    return resultBody(result);
+    const body = resultBody(result);
+    if (values.compact && tool.name === 'get_rules_index' && !result.isError) {
+      return ruleView(body, args, {session:values['session-id'], known:values['known-rules'],
+        root, workspace:binding.workspace_id, client:values.client ?? 'gemini', storage:values.storage ?? defaultStorage});
+    }
+    return values.compact ? compactRead(tool.name, args, body) : body;
   } finally { await client.close(); }
 }
 
 export async function runToolCli(operation, args, storage) {
   try {
-    process.stdout.write(JSON.stringify(await projectTools(operation, args, storage)) + '\n');
+    const value = await projectTools(operation, args, storage);
+    const brief = operation === 'context' && args.slice(0, args.includes('--') ? args.indexOf('--') : args.length).includes('--brief');
+    process.stdout.write((brief ? briefContext(value) : JSON.stringify(value)) + '\n');
   } catch (error) {
     const safe = error instanceof SetupError ? { stage: error.stage, message: error.message, ...error.details }
       : { stage: 'local', message: 'Local operation failed. Check permissions and rerun; existing files and saved credentials are preserved.' };

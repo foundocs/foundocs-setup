@@ -1,0 +1,86 @@
+import { withinBudget } from '../dist/brief-budget.mjs';
+
+// This protocol is opt-in. Old servers continue to receive plain evidence.
+function readRanked(data) {
+  if (!data?.complete || !Array.isArray(data.sources)) return;
+  const [header, ...lines] = data.output?.split('\n') ?? [];
+  if (!/^Evidence: ranked (weak|matched)\b/.test(header)) return;
+  const rows = [];
+  for (const line of lines) {
+    if (!line) continue;
+    let row;
+    try { row = JSON.parse(line); } catch { return; }
+    const source = data.sources.find(x => x.path === '/' + row?.path);
+    if (!source || !Number.isSafeInteger(row.line) || row.line < 1 ||
+        typeof row.text !== 'string' || !row.text || !Number.isFinite(row.score)) return;
+    const receipt = data.retrievals?.find(x => x.contentId === source.id);
+    rows.push({ source, receipt, text: row.text, lines: row.line + '-' + row.line, score: row.score });
+  }
+  return { rows, weak: header.startsWith('Evidence: ranked weak') };
+}
+
+export async function rankedContext({ taskId, question, read, resultBody, semantic }) {
+  const answer = await read('explore_docs', {
+    command: 'evidence --ranked ' + JSON.stringify(question) + ' /docs', maxChars: 16000
+  });
+  const raw = result => ({ taskId, result: resultBody(result) });
+  const lexical = readRanked(answer.structuredContent?.data);
+  if (!lexical || answer.isError || answer.structuredContent?.ok === false) return raw(answer);
+  let route = 'keyword';
+  const rows = lexical.rows.slice();
+  if (lexical.weak && semantic) {
+    const reply = await read('semantic_search_docs', { query: question });
+    if (reply.isError || reply.structuredContent?.ok === false) return raw(reply);
+    const data = reply.structuredContent?.data;
+    if (data?.status === 'ready' && data.items?.length) {
+      route = rows.length ? 'hybrid' : 'semantic';
+      const dense = data.items.map(source => ({ source, text: source.excerpt,
+        receipt: data.retrievals?.find(x => x.contentId === source.id) }));
+      // Keep a specific lexical match; reserve a slot for the best dense hit.
+      rows.splice(rows[0]?.score >= 0.65 ? 1 : 0, 0, dense[0]);
+      rows.splice(3, 0, ...dense.slice(1));
+    }
+  }
+  const items = [];
+  for (const row of rows) {
+    const { source, receipt, lines, text } = row;
+    if (items.length === 3) break;
+    if (items.some(i => i.excerpt.includes(text) || text.includes(i.excerpt))) continue;
+    if (items.length && row.score === undefined && items.some(i => i.path === (source.scopedPath ?? source.path) &&
+      text.length > 65 && i.excerpt.includes(text.slice(22,55)))) continue;
+    if (items.length && !lexical.weak && row.score < 0.79 * lexical.rows[0].score) continue;
+    if (items.length === 2 && row.score !== undefined && row.score < 0.70 * lexical.rows[0].score) continue;
+    if (items.length === 2 && row.score === undefined) continue;
+    const path = source.scopedPath ?? source.path;
+    // Do not spend a second citation on a near duplicate from the same file.
+    const words = new Set(text.toLowerCase().match(/[\p{L}\p{N}_]+/gu));
+    if (words.size >= 6 && items.some(i => i.path === path &&
+        [...words].filter(w => i.excerpt.toLowerCase().includes(w)).length >= 0.68 * words.size)) continue;
+    const version = receipt?.version ?? source.version ?? Number(source.versionToken?.match(/:(\d+)"?$/)?.[1]);
+    if (!path || !Number.isSafeInteger(version)) return raw(answer);
+    items.push({path,version,...(lines ? { lines } : { startOffset:source.startOffset,endOffset:source.endOffset }),
+      excerpt:text,retrievalId:receipt?.retrievalId});
+  }
+  // Vector similarity is not a proof that a missing constraint was satisfied.
+  return { taskId, result: { ok:true, data: {route,weak:lexical.weak || !items.length,items} } };
+}
+
+export function briefContext(answer) {
+  const data = answer.result?.data;
+  if (answer.update || !answer.result?.ok || !['hybrid','keyword','semantic'].includes(data?.route) ||
+      !Array.isArray(data.items)) return JSON.stringify(answer);
+  // The task ID supports list_pending_retrievals without repeating UUIDs per row.
+  const line = item => {
+    const ref = item.lines ? ':' + item.lines.split('-')[0] + (item.lines.split('-')[0] === item.lines.split('-')[1] ? '' : '-' + item.lines.split('-')[1])
+      : '#' + item.startOffset + '-' + item.endOffset;
+    return JSON.stringify(item.path) + '@' + item.version + ref + ' ' + JSON.stringify(item.excerpt);
+  };
+  let out = answer.taskId + ' ' + data.route + (data.weak ? ' weak' : '');
+  for (const item of data.items) {
+    const next = out + '\n' + line(item);
+    if (!withinBudget(next)) break;
+    out = next;
+  }
+  if (!out.includes('\n') && !data.weak) out += ' weak';
+  return out;
+}

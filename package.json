@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Choose a personal bot profile per folder and client, or override the author for one action on supported servers."
+    "summary": "Use compact, cited project answers with keyword-first search, semantic fallback when available, and shorter agent instructions. Existing CLI output stays unchanged unless you opt in."
   },
   "type": "module",
   "bin": {
@@ -36,7 +36,8 @@
   "devDependencies": {
     "esbuild": "0.28.2",
     "foundocs-setup-before-rename": "npm:@foundocs/foundocs-setup@0.6.11",
-    "foundocs-setup-previous": "npm:@foundocs/foundocs-setup@0.3.18"
+    "foundocs-setup-previous": "npm:@foundocs/foundocs-setup@0.3.18",
+    "gpt-tokenizer": "4.1.2"
   },
   "repository": {
     "type": "git",
