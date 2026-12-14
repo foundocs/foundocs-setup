@@ -61,18 +61,28 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       // A structured ranking already selects complementary passages. Use dense
       // agreement to break ties, and preserve distinct evidence on ambiguity.
       if (rows[0]?.project) {
-        // If a dense passage recovers a subject absent from a weak tail,
-        // preserve it alongside the two strongest lexical alternatives.
+        // Reserve one slot for a distinct semantic result on ambiguous
+        // project queries. Preserve numeric queries and avoid expanding a concise
+        // answer unless both alternatives are weak.
         const first = dense[0];
         const pathOf = (row) => (row.source.scopedPath ?? row.source.path)?.replace(/^\//, '');
-        const topic = question.toLowerCase().match(/[a-z][a-z0-9_]+|[가-힣]{2,}/)?.[0]
-          ?.replace(/(?:에서|이랑|랑|은|는|을|를|에|의|과|와|가|이)$/u, '');
-        const tail = rows[2];
-        const coversSubject = topic?.length >= 2 && first.text.toLowerCase().includes(topic)
-          && !(tail && (tail.text + ' ' + pathOf(tail)).toLowerCase().includes(topic));
-        first.complement = rows.length >= 2 && !rows.some(r => pathOf(r) === pathOf(first))
-          && rows.every(r => r.score < 0.75) && !/[0-9]/.test(question)
-          && (!tail || coversSubject);
+        first.complement =
+          rows.length >= 2 &&
+          !rows.some((r) => pathOf(r) === pathOf(first)) &&
+          rows.every((r) => r.score < (rows.length === 2 ? 0.7 : 0.8)) &&
+          !/\d/.test(question);
+        if (first.complement && rows.length === 3) {
+          // Prefer distinct sources, then agreement with another dense hit.
+          // For two passages from one alternative, keep the stronger one.
+          const [lead, second, third] = rows;
+          const supported = dense.some((r) => pathOf(r) === pathOf(third));
+          const keepThird =
+            pathOf(second) === pathOf(third)
+              ? third.score > second.score
+              : pathOf(lead) === pathOf(second) ||
+                (pathOf(lead) !== pathOf(third) && (supported || third.score >= second.score * 0.85));
+          if (keepThird) rows.push(...rows.splice(1, 1));
+        }
         const agrees = (r) =>
           dense.some(
             (d) =>
@@ -86,7 +96,10 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
           if (next > 0) rows.unshift(...rows.splice(next, 1));
         }
       }
-      rows.splice(rows[0]?.project ? Math.min(dense[0].complement ? 2 : 3, rows.length) : rows[0]?.score >= 0.65 ? 1 : 0, 0, dense[0]);
+      const position = rows[0]?.project
+        ? Math.min(dense[0].complement ? 2 : 3, rows.length)
+        : rows[0]?.score >= 0.65 ? 1 : 0;
+      rows.splice(position, 0, dense[0]);
       rows.splice(3, 0, ...dense.slice(1));
     }
   }
