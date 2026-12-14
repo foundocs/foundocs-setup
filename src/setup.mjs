@@ -71,10 +71,16 @@ export function sessionHookCommand(client, projectId) {
   return helperCommand(['node', '-e', code]);
 }
 
-export function episodeHookCommand(client, projectId) {
+function episodeHookArgs(client, projectId, separateArgs) {
   const prefix = client === 'codex' ? '.agents' : '.claude';
-  const code = `const fs=require('node:fs'),p=require('node:path'),{spawnSync}=require('node:child_process');try{let r=fs.realpathSync(process.cwd());for(;;){const a=p.join(r,'foundocs.json');if(fs.existsSync(a)){const c=JSON.parse(fs.readFileSync(a,'utf8'));if(c.project_id!==${JSON.stringify(projectId)})break;spawnSync(process.execPath,[p.join(r,${JSON.stringify(prefix)},'skills/foundocs/scripts/episode-checkpoint.mjs'),'hook','--root',r],{cwd:r,stdio:['inherit','inherit','ignore'],timeout:3000});break;}if(fs.existsSync(p.join(r,'.git'))||p.dirname(r)===r)break;r=p.dirname(r);}}catch{}`;
-  return helperCommand(['node', '-e', code]);
+  const code = `const fs=require('node:fs'),p=require('node:path'),{spawnSync}=require('node:child_process');try{let r=fs.realpathSync(process.cwd());for(;;){const a=p.join(r,'foundocs.json');if(fs.existsSync(a)){const c=JSON.parse(fs.readFileSync(a,'utf8'));if(c.project_id!==${separateArgs ? 'process.argv[1]' : JSON.stringify(projectId)})break;spawnSync(process.execPath,[p.join(r,${separateArgs ? 'process.argv[2]' : JSON.stringify(prefix)},'skills/foundocs/scripts/episode-checkpoint.mjs'),'hook','--root',r],{cwd:r,stdio:['inherit','inherit','ignore'],timeout:3000});break;}if(fs.existsSync(p.join(r,'.git'))||p.dirname(r)===r)break;r=p.dirname(r);}}catch{}`;
+  return separateArgs ? ['node', '-e', code, projectId, prefix] : ['node', '-e', code];
+}
+
+export function episodeHookCommand(client, projectId, platform = process.platform) {
+  // Windows PowerShell 5.1 strips embedded double quotes when invoking node.exe.
+  // Keep values out of the JS source there. Preserve trusted POSIX commands byte for byte.
+  return helperCommand(episodeHookArgs(client, projectId, platform === 'win32'), platform);
 }
 
 export function neutralGuidance(client) {
@@ -703,18 +709,22 @@ async function skillPlan(root, client, directory, projectId, assets = skillAsset
     else if (changed) delete config.hooks.SessionStart;
   }
   delete complete.sessionHook;
-  const desiredHooks = ['UserPromptSubmit', 'Stop'].map(event => [
-    event, `episode${event}Hook`, { hooks: [{ type: 'command', command: episodeHookCommand(client, projectId), timeout: 5 }] },
-  ]);
-  for (const [event, stateKey, desired] of desiredHooks) {
+  const hookGroup = command => ({ hooks: [{ type: 'command', command, timeout: 5 }] });
+  const command = episodeHookCommand(client, projectId);
+  // A shared checkout can contain a pre-fix Windows hook without a local receipt.
+  // Adopt only the exact original group for this client and project.
+  const legacyCommand = helperCommand(episodeHookArgs(client, projectId, false), 'win32');
+  const legacyGroup = JSON.stringify(hookGroup(legacyCommand));
+  for (const event of ['UserPromptSubmit', 'Stop']) {
+    const stateKey = `episode${event}Hook`, desired = hookGroup(command);
     const groups = config.hooks[event] ?? [];
     if (!Array.isArray(groups) || groups.some(group => !plainObject(group) || !Array.isArray(group.hooks) || group.hooks.some(hook => !plainObject(hook)))) fail('preflight', `${event} hooks must be matcher groups.`, { path });
-    const command = desired.hooks[0].command, owned = state[stateKey];
+    const owned = state[stateKey];
     if (owned && owned.file !== hookFile) fail('preflight', `${event} hook ownership differs from this client.`, { path });
-    const matches = groups.filter(group => [owned?.installedHash, owned?.pendingHash].includes(digest(JSON.stringify(group))) || group.hooks.some(hook => hook.command === command));
+    const matches = groups.filter(group => [owned?.installedHash, owned?.pendingHash].includes(digest(JSON.stringify(group))) || group.hooks.some(hook => hook.command === command || hook.command === legacyCommand));
     const modified = matches.some(group => owned
       ? ![owned.installedHash, owned.pendingHash].includes(digest(JSON.stringify(group)))
-      : JSON.stringify(group) !== JSON.stringify(desired));
+      : JSON.stringify(group) !== JSON.stringify(desired) && JSON.stringify(group) !== legacyGroup);
     if (matches.length > 1 || (owned?.installedHash && matches.length !== 1) || modified) {
       fail('preflight', `The Foundocs ${event} hook was modified or removed. Preserve and reconcile the hook before updating.`, { path, skills: { status: 'conflict' } });
     }
