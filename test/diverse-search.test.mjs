@@ -13,6 +13,7 @@ const third = '다른 조직과 자료를 공유하는 경우에는 초대가 �
 async function lookup({
   q = question,
   passages = [first, second, third],
+  titles = [],
   weak = true,
   project = true,
   semantic = true,
@@ -35,6 +36,7 @@ async function lookup({
     const excerpt = passages[i];
     return {
       id,
+      title: titles[i],
       path: 'docs/' + id + '.md',
       version: 4,
       excerpt,
@@ -373,5 +375,53 @@ test('a spare slot can cite a linked secondary passage without reading the link'
   for (const target of ['https://example.com/steps.md', '../other/steps.md', '/steps.md']) {
     const result = await lookup({ ...options, text: '[조직 계정](' + target + ')' });
     assert.equal(result.paths.length, 2);
+  }
+});
+
+test('weak Korean evidence can use a secondary title with a shared name without adding reads', async () => {
+  const options = {
+    paths: ['overview', 'unrelated', 'extra'],
+    score: [0.34, 0.32, 0.27],
+    text: '자료를 관리하는 조직에서는 Archive를 사용한다.',
+    vector: ['guide', 'policy', 'misc'],
+    titles: ['안내', '자료 보관과 Archive', '일반 설명'],
+    passages: ['Archive에 자료를 보관하면 여러 조직에서 계정을 전환할 수 있다.', 'Archive에서 자료를 관리한다.', '기타'],
+  };
+  const result = await lookup(options);
+  assert.deepEqual(result.paths, ['docs/guide.md', 'docs/overview.md', 'docs/policy.md']);
+  assert.equal(result.data.items[2].retrievalId, 'ref-policy');
+  assert.deepEqual(result.calls, ['explore_docs', 'semantic_search_docs']);
+  const baseline = (await lookup({ ...options, titles: [] })).paths;
+  assert.deepEqual(baseline, ['docs/guide.md', 'docs/overview.md', 'docs/unrelated.md']);
+  for (const overrides of [
+    { titles: ['안내', '자료의 관리', '기타'] },
+    { passages: [options.passages[0], '자료를 관리한다.', '기타'] },
+    { titles: ['안내', '자료 보관과 Archive', 'Archive 자료'], passages: [...options.passages.slice(0, 2), '자료 Archive'] },
+  ]) {
+    assert.deepEqual((await lookup({ ...options, ...overrides })).paths, baseline);
+  }
+});
+
+test('a matching link caption can recover the third vector result without following the URL', async () => {
+  const input = {
+    paths: ['menu', 'overview', 'state'],
+    score: [0.73, 0.37, 0.66],
+    text: '[조직별 계정 관리 보기](https://example.invalid/artifacts/opaque)',
+    vector: ['overview', 'other', 'account'],
+    titles: ['개요', '기타', '서비스 · 조직별 계정 관리'],
+    passages: ['개요', '기타', '조직 계정 관리 안내입니다.'],
+  };
+  const result = await lookup(input);
+  assert.deepEqual(result.paths, ['docs/menu.md', 'docs/overview.md', 'docs/account.md']);
+  assert.deepEqual(result.calls, ['explore_docs', 'semantic_search_docs']);
+  assert.equal(result.data.items[2].retrievalId, 'ref-account');
+  for (const change of [
+    { score: [0.95, 0.37, 0.66] },
+    { text: '[다른 자료](https://example.invalid/artifacts/opaque)' },
+    { q: question + ' 2026' },
+    { vector: ['overview', 'state', 'account'] },
+    { titles: [] },
+  ]) {
+    assert.deepEqual((await lookup({ ...input, ...change })).paths, ['docs/menu.md', 'docs/overview.md', 'docs/state.md']);
   }
 });

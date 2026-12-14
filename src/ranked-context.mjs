@@ -98,10 +98,10 @@ function needsCorroboration(question, rows) {
 
 // A secondary vector citation is a navigation aid. Keep one contiguous
 // source span, using the same Unicode scalar offsets as the server.
-function focusAlternative(row, question) {
+function focusAlternative(row, question, anchors = []) {
   const { text, source } = row;
   const chars = Array.from(text);
-  const limit = 96;
+  const limit = anchors.length ? 80 : 96;
   if (
     chars.length <= limit ||
     !Number.isSafeInteger(source.startOffset) ||
@@ -119,6 +119,9 @@ function focusAlternative(row, question) {
       .join('')
       .toLowerCase();
     const score =
+      (anchors.some((word) => window.includes(word.toLowerCase())) ? terms.length + 1 : 0) +
+      (anchors.length && !i ? 1 : 0) +
+      (anchors.some((word) => window.startsWith(word.toLowerCase())) ? 1 : 0) +
       terms.filter((t) => window.includes(t)).length + (i && /[.!?。\n]/u.test(chars[i - 2]) ? 0.5 : 0);
     if (score > best) {
       best = score;
@@ -341,6 +344,50 @@ function referencedByAnswer(items, primary, question, shorthand = false) {
   }
 }
 
+// If the first two passages already include the semantic leader, a title
+// corroborated by those passages can beat an unconfirmed keyword tail.
+// Only compare text returned by the same search. Never resolve a link.
+function corroboratedThird(question, rows, dense) {
+  const [first, second, third] = rows;
+  if (
+    !third?.project ||
+    dense.length < 2 ||
+    /\d/.test(question) ||
+    rows.slice(0, 3).some((r) => r.score >= 0.8)
+  )
+    return;
+  const keys = koreanPrefixes(question);
+  if (keys.length < 5) return;
+  const lead = sourcePath(dense[0]);
+  const pair = [first, second];
+  const paths = new Set(pair.map(sourcePath));
+  if (!paths.has(lead) || paths.size !== 2 || dense.some((d) => sourcePath(d) === sourcePath(third))) return;
+
+  const labels = pair.flatMap((r) =>
+    Array.from(r.text.matchAll(/\[([^\]\n]+)\]\(/g), (match) => match[1].trim()),
+  );
+  const names = (s) => s.match(/\b[A-Z][A-Za-z]{3,}\b/g) ?? [];
+  const shared = names(first.text).filter((name) => names(second.text).includes(name));
+  const matches = [];
+  for (const d of dense.slice(1, 3)) {
+    const title = d.source.title;
+    const path = sourcePath(d);
+    if (typeof title !== 'string' || !path?.startsWith('docs/') || paths.has(path)) continue;
+    const label = labels.find(
+      (label) =>
+        keys.filter((k) => label.includes(k) && title.includes(k)).length >= 2 &&
+        title.split(/\s+[·|–—]\s+/).some((part) => part.length >= 6 && label.includes(part)),
+    );
+    const entity = shared.find((name) => names(title).includes(name) && names(d.text).includes(name));
+    if (label) {
+      matches.push(focusAlternative(d, question, koreanPrefixes(label)));
+    } else if (third.score < 0.5 && entity && keys.some((k) => title.includes(k) && d.text.includes(k))) {
+      matches.push(focusAlternative(d, question, [entity]));
+    }
+  }
+  if (matches.length === 1) rows.splice(2, 0, { ...matches[0], complement: true });
+}
+
 export async function rankedContext({ taskId, question, read, resultBody, semantic }) {
   const answer = await read('explore_docs', {
     command: 'evidence --ranked ' + JSON.stringify(question) + ' /docs',
@@ -444,6 +491,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
         rows.splice(Math.max(3, position + 1), 0, ...dense.slice(1));
       }
       koreanProjectOrder(question, lexical, rows, dense);
+      if (lexical.weak && lexical.rows[0]?.project) corroboratedThird(question, rows, dense);
       // Only try linked alternatives after the normal candidates. A spare
       // slot must not displace a selected citation or trigger another read.
       if (lexical.weak && lexical.rows[0]?.project) {
