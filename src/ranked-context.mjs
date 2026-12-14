@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { withinBudget } from '../dist/brief-budget.mjs';
 
 // This protocol is opt-in. Old servers continue to receive plain evidence.
@@ -313,6 +314,33 @@ function koreanProjectOrder(question, lexical, rows, dense) {
     );
   if (agreement) rows.splice(2, 0, { ...focusAlternative(agreement, question), complement: true });
 }
+// A document mentioned by a result can itself be the answer. Use link
+// captions only to corroborate semantic results we already received.
+// Never follow a link, change scopes or replace a selected passage.
+function referencedByAnswer(items, primary, question, shorthand = false) {
+  if (!primary?.startsWith('docs/') || /\d/.test(question)) return;
+  const keys = koreanPrefixes(question);
+  if (keys.length < 5) return;
+  const file = posix.basename(primary);
+  const unique = items.filter((item) => posix.basename(item.path) === file).length === 1;
+  for (const item of items) {
+    if (!item.lines || !item.path.startsWith('docs/') || item.path === primary) continue;
+    for (const [, label, target] of item.excerpt.matchAll(
+      /\[([^\]\n]+)\]\(([^()\s#?]+\.md)(?:#[^)\s]*)?\)/g,
+    )) {
+      if (keys.filter((k) => label.includes(k)).length < 2) continue;
+      // A bare filename may be a shorthand reference across folders.
+      // Qualified paths must resolve to the same project document.
+      if (target.startsWith('/') || target.includes(':') || target.includes('\\')) continue;
+      const match =
+        !shorthand || target.includes('/')
+          ? posix.join(posix.dirname(item.path), target) === primary
+          : unique && target === file;
+      if (match) return true;
+    }
+  }
+}
+
 export async function rankedContext({ taskId, question, read, resultBody, semantic }) {
   const answer = await read('explore_docs', {
     command: 'evidence --ranked ' + JSON.stringify(question) + ' /docs',
@@ -387,8 +415,13 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
                 r.text.includes(d.text) ||
                 (r.text.length > 40 && d.text.includes(r.text.slice(12, 40)))),
           );
+        // Require stronger evidence to overturn a shared document winner.
         if (rows.length > 1 && !agrees(rows[0])) {
-          const next = rows.findIndex((r) => r.score >= rows[0].score * 0.95 && agrees(r));
+          const lead = rows[0];
+          const consensus = primary && sourcePath(lead) === primary;
+          const next = rows.findIndex(
+            (r) => (consensus ? r.score > lead.score : r.score >= lead.score * 0.95) && agrees(r),
+          );
           if (next > 0) rows.unshift(...rows.splice(next, 1));
         }
       }
@@ -411,13 +444,25 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
         rows.splice(Math.max(3, position + 1), 0, ...dense.slice(1));
       }
       koreanProjectOrder(question, lexical, rows, dense);
+      // Only try linked alternatives after the normal candidates. A spare
+      // slot must not displace a selected citation or trigger another read.
+      if (lexical.weak && lexical.rows[0]?.project) {
+        for (const candidate of dense.slice(1)) {
+          rows.push({ ...candidate, linkedFallback: true, complement: true });
+        }
+      }
     }
   }
   if (lexical.weak && vectorOff) await windowFallback(question, rows, read);
   const items = [];
-  for (const row of rows) {
-    const { source, receipt, lines, text } = row;
+  for (let row of rows) {
     if (items.length === 3) break;
+    if (row.linkedFallback) {
+      const path = sourcePath(row);
+      if (items.some((item) => item.path === path) || !referencedByAnswer(items, path, question)) continue;
+      row = focusAlternative(row, question);
+    }
+    const { source, receipt, lines, text } = row;
     // Keep different constraints from a corroborated source, but do not let
     // one competing file occupy several slots in an uncertain answer.
     if (
@@ -483,6 +528,12 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   if (translated && items.length === 3) {
     const index = items.findIndex((item) => !item.lines && item.excerpt === translated.text);
     if (index > 0) items.unshift(...items.splice(index, 1));
+  }
+  if (primary && lexical.rows[0]?.project && (verify || lexical.weak)) {
+    const index = items.findIndex((item) => item.path === primary);
+    if (index > 0 && referencedByAnswer(items, primary, question, true)) {
+      items.unshift(...items.splice(index, 1));
+    }
   }
   // Vector similarity is not a proof that a missing constraint was satisfied.
   return {

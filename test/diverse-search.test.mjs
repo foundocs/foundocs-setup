@@ -27,7 +27,7 @@ async function lookup({
     path: 'docs/' + name + '.md',
     line: i + 1,
     text: text + ' ' + i,
-    score,
+    score: Array.isArray(score) ? score[i] : score,
     project,
   }));
   const sources = hits.map((h, i) => ({ path: '/' + h.path, scopedPath: h.path, id: paths[i], version: 3 }));
@@ -292,4 +292,86 @@ test('semantic candidates stay in rank order when repeated lexical hits free a s
   });
   assert.deepEqual(paths, ['docs/plan.md', 'docs/review.md']);
   assert.equal(data.items[1].retrievalId, 'ref-review');
+});
+
+test('a shared document lead cannot lose to a lower score because of passage overlap', async () => {
+  const options = {
+    q: 'Which constraint applies?',
+    paths: ['clock', 'sound'],
+    vector: ['clock', 'sound'],
+    passages: ['Other passage from the same source', 'Timing detail 1'],
+    text: 'Timing detail',
+    score: 0.7,
+  };
+  const { paths, calls } = await lookup(options);
+  assert.deepEqual(paths, ['docs/clock.md', 'docs/sound.md']);
+  assert.deepEqual(calls, ['explore_docs', 'semantic_search_docs']);
+  assert.equal((await lookup({ ...options, score: [0.7, 0.68] })).paths[0], 'docs/clock.md');
+  assert.equal((await lookup({ ...options, score: [0.7, 0.75] })).paths[0], 'docs/sound.md');
+  const different = await lookup({ ...options, vector: ['another', 'sound'] });
+  assert.equal(different.paths[0], 'docs/sound.md');
+});
+
+test('a corroborating semantic lead can outrank a summary pointing to it', async () => {
+  const options = {
+    paths: ['guide/intro'],
+    vector: ['rules/account', 'other'],
+    score: 0.73,
+    weak: false,
+  };
+  for (const target of ['account.md', '../rules/account.md#start']) {
+    const { paths, data, calls } = await lookup({ ...options, text: '[조직 계정](' + target + ')' });
+    assert.deepEqual(paths, ['docs/rules/account.md', 'docs/guide/intro.md', 'docs/other.md']);
+    assert.equal(data.items[0].retrievalId, 'ref-rules/account');
+    assert.equal(data.items[1].lines, '1-1');
+    assert.deepEqual(calls, ['explore_docs', 'semantic_search_docs']);
+  }
+});
+
+test('ambiguous, unrelated and off-project links cannot redirect the semantic lead', async () => {
+  const options = { paths: ['intro'], vector: ['rules/account', 'other'], score: 0.73, weak: false };
+  for (const text of [
+    '[조직 계정](other/account.md)',
+    '[조직 계정](https://other.test/account.md)',
+    '[계정](account.md)',
+    '[조직 계정](../../account.md)',
+  ]) {
+    assert.equal((await lookup({ ...options, text })).paths[0], 'docs/intro.md');
+  }
+  const duplicate = await lookup({
+    ...options,
+    vector: ['rules/account', 'old/account'],
+    text: '[조직 계정](account.md)',
+  });
+  assert.equal(duplicate.paths[0], 'docs/intro.md');
+});
+
+test('a weak secondary mention does not pin the lexical source over its linked primary source', async () => {
+  const result = await lookup({
+    paths: ['summary', 'guide/start'],
+    vector: ['rules/account', 'summary', 'other'],
+    text: '[조직 계정](../rules/account.md)',
+    score: 0.55,
+  });
+  assert.equal(result.paths[0], 'docs/rules/account.md');
+  assert.ok(result.paths.includes('docs/summary.md'));
+});
+
+test('a spare slot can cite a linked secondary passage without reading the link', async () => {
+  const options = {
+    q: '여러 조직에 소속된 사용자가 계정을 전환하려면 어떻게 시작할까?',
+    paths: ['notes/intro', 'notes/index'],
+    text: '[조직 계정](steps.md)',
+    score: 0.72,
+    vector: ['notes/index', 'notes/steps', 'other'],
+  };
+  const { paths, data, calls } = await lookup(options);
+  assert.deepEqual(paths, ['docs/notes/intro.md', 'docs/notes/index.md', 'docs/notes/steps.md']);
+  assert.equal(data.items[2].retrievalId, 'ref-notes/steps');
+  assert.equal(Array.from(data.items[2].excerpt).length, 96);
+  assert.deepEqual(calls, ['explore_docs', 'semantic_search_docs']);
+  for (const target of ['https://example.com/steps.md', '../other/steps.md', '/steps.md']) {
+    const result = await lookup({ ...options, text: '[조직 계정](' + target + ')' });
+    assert.equal(result.paths.length, 2);
+  }
 });
