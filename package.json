@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Fix Windows PowerShell syntax errors in Claude Code and Codex project hooks during normal updates."
+    "summary": "Update Windows project hooks without administrator privileges. Preserve existing private permissions and avoid changing audit settings."
   },
   "type": "module",
   "bin": {

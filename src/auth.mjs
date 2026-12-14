@@ -8,7 +8,42 @@ import { legacyCredential } from './legacy-compat.mjs';
 
 export async function windowsPrivateAcl(path, { directory = false, apply = false, execute = promisify(execFile) } = {}) {
   const target = Buffer.from(path, 'utf16le').toString('base64');
-  const script = `$ErrorActionPreference='Stop'; $p=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${target}')); $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User; $acl=Get-Acl -LiteralPath $p; ${apply ? `$acl.SetAccessRuleProtection($true,$false); foreach($rule in @($acl.Access)) { [void]$acl.RemoveAccessRuleSpecific($rule) }; $acl.SetOwner($sid); $rule=New-Object Security.AccessControl.FileSystemAccessRule($sid,'FullControl','${directory ? 'ContainerInherit,ObjectInherit' : 'None'}','None','Allow'); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $p -AclObject $acl; $acl=Get-Acl -LiteralPath $p;` : ''} if(!$acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) { throw 'Unsafe owner or inheritance' }; $rules=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])); if($rules.Count -eq 0) { throw 'Missing private access' }; foreach($rule in $rules) { if($rule.IdentityReference.Value -ne $sid.Value -or $rule.AccessControlType -ne 'Allow' -or $rule.IsInherited -or ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl) { throw 'Unsafe access rule' } };`;
+  // Windows PowerShell 5.1 Set-Acl can try to persist audit information and
+  // require SeSecurityPrivilege. Read only owner + DACL, and persist only DACL
+  // changes on objects owned by this user. Never request or write the SACL.
+  const type = directory ? 'Directory' : 'File';
+  const script = `
+$ErrorActionPreference = 'Stop'
+$p = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('${target}'))
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$sections = [Security.AccessControl.AccessControlSections]'Owner, Access'
+$inherit = [Security.AccessControl.InheritanceFlags]'${directory ? 'ContainerInherit,ObjectInherit' : 'None'}'
+function Test-PrivateAccess {
+  $acl = [IO.${type}]::GetAccessControl($p, $sections)
+  if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) {
+    throw 'Unexpected owner'
+  }
+  if (!$acl.AreAccessRulesProtected) { return $false }
+  $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+  if ($rules.Count -eq 0) { return $false }
+  foreach ($rule in $rules) {
+    if ($rule.IdentityReference.Value -ne $sid.Value -or $rule.IsInherited -or
+        $rule.AccessControlType -ne 'Allow' -or $rule.PropagationFlags -ne 'None' -or
+        $rule.InheritanceFlags -ne $inherit -or
+        ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -ne [Security.AccessControl.FileSystemRights]::FullControl) {
+      return $false
+    }
+  }
+  return $true
+}
+${apply ? `if (!(Test-PrivateAccess)) {
+  $private = [Security.AccessControl.${type}Security]::new()
+  $private.SetAccessRuleProtection($true, $false)
+  $private.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', $inherit, 'None', 'Allow'))
+  [IO.${type}]::SetAccessControl($p, $private)
+  if (!(Test-PrivateAccess)) { throw 'Private access could not be verified' }
+}` : `if (!(Test-PrivateAccess)) { throw 'Unsafe access rules' }`}
+`;
   await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { timeout: 10000, windowsHide: true, maxBuffer: 65536 });
 }
 
