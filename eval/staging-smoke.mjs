@@ -1,6 +1,6 @@
 // Run from a trusted checkout with its own npm pack tarball. Never ship this probe.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,6 +45,8 @@ function check(file, input) {
     const launcher = join(env.FOUNDOCS_SETUP_HOME, 'bin/foundocs');
     const args = ['--root', root, '--client', input.client];
     const rules = JSON.parse(run(launcher, [info.version, 'call', ...args, '--rules']));
+    const binding = join(root, 'foundocs.json');
+    writeFileSync(binding, JSON.stringify({ ...JSON.parse(readFileSync(binding, 'utf8')), experimental: true }));
     const result = JSON.parse(run(launcher, [info.version, 'context', ...args, '--compact', '프로젝트 개요']));
     if (!rules.ok || !result.result?.ok) throw new Error('Missing tools');
     const { route, weak, items } = result.result.data;

@@ -214,6 +214,16 @@ globalThis.fetch = async (url, options) => {
       const question = 'What is "Foundocs"?';
       const answer = await exec(process.execPath, [cli, 'context', '--root', root, '--client', client, question], { cwd: root, env });
       assert.equal(JSON.parse(answer.stdout).result.data.output, 'evidence ' + JSON.stringify(question) + ' /docs');
+      // An older server cannot parse --ranked. An opt-in must remain usable
+      // before the server is upgraded or after a rollback.
+      const bindingPath = join(root, 'foundocs.json');
+      const bindingText = await readFile(bindingPath, 'utf8');
+      try {
+        await writeFile(bindingPath, JSON.stringify({ ...JSON.parse(bindingText), experimental: true }));
+        const fallback = await exec(launcher, [packageVersion, 'context', '--root', root, '--client', client,
+          '--compact', '--brief', '--', question], { env: launchEnv });
+        assert.deepEqual(JSON.parse(fallback.stdout).result, JSON.parse(answer.stdout).result);
+      } finally { await writeFile(bindingPath, bindingText); }
       const nested = join(root, 'src', '하위 directory'); await mkdir(nested, { recursive: true });
       await connect(nested, env);
       const oldEffects = join(directory, 'effects');

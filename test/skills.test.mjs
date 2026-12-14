@@ -4,7 +4,8 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, realpath, readdir, rename, sym
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
-import { install, updateInstallation, updateSkills, doctor, rollback } from '../src/setup.mjs';
+import { execFileSync } from 'node:child_process';
+import { episodeHookCommand, install, updateInstallation, updateSkills, doctor, rollback } from '../src/setup.mjs';
 
 const projectId = '8e68aeb1-3a40-454f-a74d-672307e12a37';
 const workspaceId = '411212ef-b143-4cba-8411-5a7d48b616de';
@@ -463,5 +464,57 @@ for (const client of ['grok-bot', 'generic']) test(client + ': direct skill path
   assert.equal(await readFile(guide, 'utf8'), text + 'Team rule');
   await writeFile(skill, 'Custom');
   await assert.rejects(updateInstallation(f.root, offlineOptions(f)), { stage: 'preflight' });
+  assert.equal(f.calls.exchange, 1);
+});
+
+for (const client of ['claude', 'codex']) test(client + ': update adopts only exact Windows hooks from a shared checkout', async t => {
+  const f = await fixture(t, client);
+  // The published 0.6.11 and 0.7.4 generators produce the same Windows command.
+  const old = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { episodeHookCommand } from 'foundocs-setup-before-rename/src/setup.mjs';
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    process.stdout.write(episodeHookCommand(process.argv[1], process.argv[2]));
+  `, client, projectId], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
+  const hookFile = join(f.root, client === 'claude' ? '.claude/settings.json' : '.codex/hooks.json');
+  const group = command => ({ hooks: [{ type: 'command', command, timeout: 5 }] });
+  const other = group('echo user');
+  const config = { hooks: { UserPromptSubmit: [group(old)], Stop: [other, group(old)] } };
+  await mkdir(dirname(hookFile));
+  await writeFile(hookFile, JSON.stringify(config));
+  const before = await readFile(hookFile, 'utf8');
+  await install(f.root, f.input, f.options);
+  const expected = group(episodeHookCommand(client, projectId));
+  assert.deepEqual(JSON.parse(await readFile(hookFile, 'utf8')).hooks, { UserPromptSubmit: [expected], Stop: [other, expected] });
+  assert.deepEqual((await updateInstallation(f.root, offlineOptions(f))).changedFiles, []);
+  assert.equal((await rollback(f.root, f.options)).ok, true);
+  assert.equal(await readFile(hookFile, 'utf8'), before);
+
+  const edited = await fixture(t, client);
+  const editedPath = join(edited.root, client === 'claude' ? '.claude/settings.json' : '.codex/hooks.json');
+  await mkdir(dirname(editedPath));
+  config.hooks.Stop[1].hooks[0].timeout = 10;
+  await writeFile(editedPath, JSON.stringify(config));
+  await assert.rejects(install(edited.root, edited.input, edited.options), /Stop hook was modified/);
+  assert.equal(await readFile(editedPath, 'utf8'), JSON.stringify(config));
+});
+
+test('project updates preserve configuration, select skills locally and revert cleanly', async t => {
+  const f = await fixture(t);
+  const file = join(f.root, 'foundocs.json');
+  const skill = join(f.root, '.agents/skills/foundocs/SKILL.md');
+  const guide = join(f.root, '.agents/skills/foundocs/references/global.md');
+  const config = experimental => JSON.stringify({ project_id: projectId, experimental, custom: { preserve: true } });
+  await writeFile(file, config(true));
+  await install(f.root, f.input, f.options);
+  assert.match(await readFile(skill, 'utf8'), /--compact --brief/);
+  assert.equal(await readFile(file, 'utf8'), config(true));
+  assert.match(await readFile(guide, 'utf8'), /expectedGlobalVersionToken/);
+  for (const value of [false, 'true', true, undefined]) {
+    await writeFile(file, config(value));
+    await updateSkills(f.root, offlineOptions(f));
+    assert.equal((await readFile(skill, 'utf8')).includes('--brief'), value === true);
+    assert.equal(await readFile(file, 'utf8'), config(value));
+    if (value !== true) await assert.rejects(readFile(guide), { code: 'ENOENT' });
+  }
   assert.equal(f.calls.exchange, 1);
 });

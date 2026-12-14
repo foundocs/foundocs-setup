@@ -1,7 +1,5 @@
 # Resolve the project configuration
 
-Keep the launcher in the selected storage. In PowerShell use `&` with `bin/foundocs.ps1` and the same version and arguments.
-
 For `grok-bot` and `generic`, use the explicitly selected absolute project root and its `foundocs.json` directly. No host instruction file is required.
 
 For other clients, before the first Foundocs MCP call in each task, identify the absolute pathname of the governing AGENTS.md from its instruction header, or read that AGENTS.md if the client does not provide its location. Use the configuration filename declared there; new installations use foundocs.json in that AGENTS.md directory. Honor explicitly declared legacy filenames. Resolve ONE absolute configuration pathname internally before reading it, including when working from nested directories. Omit routine configuration-file and pathname announcements unless the user asks or they explain a configuration problem.

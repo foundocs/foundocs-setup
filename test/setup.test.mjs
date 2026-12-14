@@ -207,8 +207,21 @@ test('Windows shell helper and private ACL scripts quote space, Unicode, apostro
   await windowsPrivateAcl(args[1], { directory: true, apply: true, execute: async (name, parameters) => {
     assert.equal(name, 'powershell.exe'); script = Buffer.from(parameters.at(-1), 'base64').toString('utf16le');
   } });
-  assert.match(script, /SetAccessRuleProtection\(\$true,\$false\)/);
-  assert.match(script, /SetOwner\(\$sid\)/);
+  assert.match(script, /AccessControlSections\]'Owner, Access'/);
+  assert.match(script, /if \(!\(Test-PrivateAccess\)\) \{/);
+  assert.match(script, /\[IO\.Directory\]::SetAccessControl/);
+  assert.doesNotMatch(script, /Set-Acl|SetOwner|Audit/);
+  assert.equal(script.split('Test-PrivateAccess').length, 4);
+  const read = async apply => {
+    await windowsPrivateAcl(args[1], { apply, execute: async (_, params) => {
+      script = Buffer.from(params.at(-1), 'base64').toString('utf16le');
+    } });
+    return script;
+  };
+  assert.doesNotMatch(await read(false), /SetAccessControl|Set-Acl|SetOwner|Audit/);
+  assert.match(await read(true), /\[IO\.File\]::SetAccessControl/);
+  assert.match(script, /SetAccessRuleProtection\(\$true, \$false\)/);
+  assert.match(script, /GetOwner\(\[Security.Principal.SecurityIdentifier\]\).Value -ne \$sid.Value/);
   assert.match(script, /IdentityReference.Value -ne \$sid.Value/);
   assert.match(script, /IsInherited/);
 });

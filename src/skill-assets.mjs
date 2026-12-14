@@ -21,16 +21,33 @@ export function knowledgePolicy(client) {
     .replaceAll('{{FOUNDOCS_SKILL_PATH}}', `${skillDirectory(client).slice(0, -SKILL_NAME.length)}foundocs/SKILL.md`).trim();
 }
 
-export function skillAssets(client) {
+// Standard skills stay identical to the published release apart from the CLI pin.
+const previewFiles = new Set([
+  'foundocs-capture-episode/SKILL.md',
+  'foundocs-capture-knowledge/SKILL.md',
+  'foundocs-capture-knowledge/references/writing-guide.md',
+  'foundocs/SKILL.md',
+  'foundocs/references/configuration.md',
+  'foundocs/references/document-operations.md',
+  'foundocs/references/documents.md',
+  'foundocs/references/lookup.md',
+  'foundocs/references/project-work.md',
+]);
+
+export function experimentalSearch(binding) {
+  return binding != null && Object.hasOwn(binding, 'experimental') && binding.experimental === true;
+}
+
+export function skillAssets(client, preview = false) {
   const prefix = skillDirectory(client).slice(0, -SKILL_NAME.length);
   return [
     { name: 'foundocs-initial-import/SKILL.md' },
     ...['SKILL.md', 'references/capture.md', 'references/story.md', 'references/recovery.md', 'scripts/record.mjs'].map(name => ({ name: `foundocs-capture-episode/${name}` })),
     ...SKILL_FILES.map(name => ({ name: `${SKILL_NAME}/${name}` })),
-    ...['SKILL.md', 'references/configuration.md', 'references/lookup.md', 'references/project-work.md', 'references/document-operations.md', 'references/attachments.md', 'references/recall.md', 'references/documents.md', 'references/global.md', 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/episode-checkpoint.mjs'].map(name => ({ name: `foundocs/${name}` })),
+    ...['SKILL.md', 'references/configuration.md', 'references/lookup.md', 'references/project-work.md', 'references/document-operations.md', 'references/attachments.md', 'references/recall.md', 'references/documents.md', ...(preview ? ['references/global.md'] : []), 'references/dreaming.md', 'references/updates.md', 'scripts/check-update.mjs', 'scripts/episode-checkpoint.mjs'].map(name => ({ name: `foundocs/${name}` })),
   ].map(({ name }) => ({
     name: `${prefix}${name}`,
-    content: readFileSync(new URL(`../skills/${name}`, import.meta.url), 'utf8')
+    content: readFileSync(new URL(`../${preview && previewFiles.has(name) ? 'templates/experimental' : 'skills'}/${name}`, import.meta.url), 'utf8')
       .replaceAll('{{CLI_VERSION}}', metadata.version),
   })).concat([{
     name: `${prefix}foundocs/release.json`,

@@ -1,17 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
-import { clientSkillRoots, skillAssets } from '../src/skill-assets.mjs';
+import { clientSkillRoots, skillAssets, experimentalSearch } from '../src/skill-assets.mjs';
 
 test('installed entry covers normal rules without the exception guide', () => {
   for (const client of Object.keys(clientSkillRoots)) {
-    const assets = new Map(skillAssets(client).map(({name, content}) => [name, content]));
+    const assets = new Map(skillAssets(client, true).map(({name, content}) => [name, content]));
     const base = clientSkillRoots[client] + '/skills/foundocs/';
     const entry = assets.get(base + 'SKILL.md');
     assert.match(entry, /\d+\.\d+\.\d+ context --root ROOT --client HOST --compact/);
     assert.match(entry, /get_rules_index.*rootRules.*get_docs.*cursors.*null descriptions/);
     assert.match(entry, /report_retrieval_evaluations.*taskId.*retrievalId.*requestId/);
     assert.match(entry, /explicit user request/);
+    assert.match(entry, /weak keyword.*--standard/);
     // Byte ceilings catch accidental inlining without a tokenizer at installation time.
     for (const [file, budget] of Object.entries({
       'SKILL.md': 2200,
@@ -34,7 +35,7 @@ test('installed entry covers normal rules without the exception guide', () => {
 
 test('deferred guides and capture skills remain resolvable in every installed layout', () => {
   for (const client of Object.keys(clientSkillRoots)) {
-    const assets = new Map(skillAssets(client).map(({name,content}) => [name,content]));
+    const assets = new Map(skillAssets(client, true).map(({name,content}) => [name,content]));
     const base = clientSkillRoots[client]+'/skills/foundocs/';
     const skill = assets.get(base+'SKILL.md');
     for (const name of ['documents','document-operations','attachments','recall','configuration','dreaming']) {
@@ -45,5 +46,22 @@ test('deferred guides and capture skills remain resolvable in every installed la
     }
     assert.match(skill,/--known-rules STAMP.*index only/);
     assert.match(assets.get(base+'references/configuration.md'),/foundocs\.ps1/);
+  }
+});
+
+test('only the exact top-level boolean activates experiments', () => {
+  assert.equal(experimentalSearch({ experimental: true }), true);
+  for (const value of [null, undefined, false, 0, 1, 'true', 'false', '1', [true], { search: true }]) {
+    assert.equal(experimentalSearch({ experimental: value }), false);
+  }
+  for (const binding of [null, {}, { search: { experimental: true } }, Object.create({ experimental: true })]) {
+    assert.equal(experimentalSearch(binding), false);
+  }
+  for (const client of Object.keys(clientSkillRoots)) {
+    const stable = skillAssets(client);
+    assert.ok(!stable.some(asset => asset.name.endsWith('/references/global.md')));
+    const entry = stable.find(asset => asset.name.endsWith('/foundocs/SKILL.md')).content;
+    assert.doesNotMatch(entry, /--compact|--brief|--known-rules/);
+    assert.match(entry, /get_project_context/);
   }
 });

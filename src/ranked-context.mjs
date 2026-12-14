@@ -409,6 +409,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
     const reply = await read('semantic_search_docs', { query: question });
     if (reply.isError || reply.structuredContent?.ok === false) return raw(reply);
     const data = reply.structuredContent?.data;
+    // During an outage keep the lexical answer without an extra request.
     vectorOff = data?.status === 'disabled';
     if (data?.status === 'ready' && data.items?.length) {
       route = rows.length ? 'hybrid' : 'semantic';

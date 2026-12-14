@@ -1,14 +1,22 @@
 ---
 name: foundocs-capture-knowledge
-description: Save durable project facts, rules, confirmed decisions and verified reusable learnings in a bound project.
+description: Capture lasting project rules, confirmed decisions, user-provided project context and verified reusable learnings when established in a bound project.
 ---
 
-Capture in the same turn when it changes future decisions or avoids reinvestigation. Use current evidence only. Skip questions, tentative ideas, one-off requests and progress alone. Exclude secrets and transcripts.
+# Capture project knowledge
 
-- rules: lasting instructions or preferences
-- decisions: confirmed choices
-- learnings: user-provided project context (their statement suffices) or verified reusable findings, including mistakes with known cause and correction
+Record a fact in the same turn when it will change a future decision or avoid repeating an investigation. Use the current conversation and evidence. Skip collection calls for a question, a tentative suggestion, a one-off request or a progress report alone. Keep secrets and raw transcripts out of records.
 
-State source, scope and verification. Use [Foundocs](../foundocs/SKILL.md) search_docs narrowly. Read likely matches, using [lookup](../foundocs/references/lookup.md) for gaps. Skip duplicates. Merge at the observed version or create under docs/knowledge/<category>/, reusing topic folders. Preserve unrelated material. Apply explicit corrections and clarify unresolved contradictions.
+| What became known? | Where it belongs |
+| --- | --- |
+| A lasting instruction or preference | `rules` |
+| A choice the user confirmed | `decisions` |
+| Durable project context the user supplied, or an answer or correction verified through investigation | `learnings` |
 
-Follow the [writing guide](references/writing-guide.md) and require [global approval](../foundocs/references/global.md) for shared items and linked originals. Retry uncertain writes with identical request ID and payload. Verify success or report the blocker. Check only omissions before delivery. Record completed work through [episode capture](../foundocs-capture-episode/SKILL.md).
+Keep the source and scope clear. A user's account of their project is sufficient evidence for user-provided context. State what was verified for an independent finding. Record a reusable lesson from a mistake once its cause and correction are known.
+
+1. Use the bound project's [Foundocs CLI](../foundocs/SKILL.md). Search the relevant topic with `search_docs`; read plausible matches. If equivalent knowledge exists, finish without writing.
+2. Merge new information into the closest topic or create one under `docs/knowledge/<category>/`, reusing its topic folders. Preserve unrelated content. An explicit user correction may supersede an old claim; clarify an unresolved contradiction.
+3. For a write, follow the [writing guide](references/writing-guide.md). Read the current version before editing, reuse the same request ID and payload on an uncertain retry, and confirm the returned record. Shared content and linked originals require the [global approval workflow](../foundocs/references/documents.md#global-documents-and-knowledge).
+
+For insufficient search evidence or paginated reads use [lookup](../foundocs/references/lookup.md). Review only outstanding facts before delivery. A completed work package goes through [episode capture](../foundocs-capture-episode/SKILL.md).

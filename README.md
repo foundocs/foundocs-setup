@@ -21,7 +21,7 @@ Copy the installation prompt from the Foundocs agent integration into the intend
 Open **에이전트 설정** in the intended Foundocs project.
 
 - **New installation:** Copy the complete project JSON from the installation prompt. Keep `version` (1), `projectId`, `workspaceId`, `attemptId`, `code`, `exchangeUrl` and `mcpUrl` together. The installer exchanges the one-time code for a credential stored outside the project.
-- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.5 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
+- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.7 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
 
 Keep keys, codes and installation JSON out of command arguments, shell history, project files and commits.
 
@@ -48,7 +48,7 @@ CLIENT_ID=grok-bot
 
 ### 3. Configure the host
 
-For a fresh 0.7.5 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.5 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
+For a fresh 0.7.7 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.7 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
 
 - **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
 - **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
@@ -59,9 +59,9 @@ For CLI clients, use the pinned launcher in the installed Foundocs skill. Keep t
 
 ```bash
 launcher="${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs"
-"$launcher" 0.7.5 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
-"$launcher" 0.7.5 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
-"$launcher" 0.7.5 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
+"$launcher" 0.7.7 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
+"$launcher" 0.7.7 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
+"$launcher" 0.7.7 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
 ```
 
 ### 4. Verify the connection
@@ -89,11 +89,15 @@ npx foundocs doctor --root "$PWD"
 npx foundocs context --client codex --root "$PWD" "How does this project handle releases?"
 ```
 
-Add `--compact` to `context` for short, cited passages. It tries lexical evidence first and uses semantic search when available for ambiguous or weak matches. Check `result.data.weak` and individual `truncated` flags before relying on an excerpt. Each item carries a scoped path, a line range or offsets, and the retrieval ID when provided. Reuse the returned task ID for feedback. Unrecognized responses and continuation pages retain the original tool format.
+Search experiments are off by default. Keep the existing keys in the governing project's `foundocs.json` and add the top-level boolean `"experimental": true`. Strings, numbers and missing values leave the project on the standard path. Committing this file enables the setting for other checkouts with a compatible CLI. It does not enable vector indexing.
 
-For `call`, `--compact` trims preview and index-v2 metadata and removes redundant project fields on document reads. Use the default JSON for complete records and scripts. Existing commands, writes and the JavaScript API keep their contracts.
+The pinned CLI reads the setting on every call. Remove the property or set it to false to restore standard JSON and search even with preview flags. Run `update --root` with the same package after a change to refresh project skill text. Global workspace defaults stay standard. A project switch starts without the previous project's opt-in.
 
-For a bound project, `call --rules` reads the root rules index with the same project binding. Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
+When enabled and supported by the server, `context` returns short cited JSON. Add `--brief` for text. On older servers it keeps the original JSON. Without semantic results it uses keyword evidence. It tries lexical evidence first and uses semantic search when available for ambiguous or weak matches. Check `result.data.weak` and individual `truncated` flags before relying on an excerpt. Each item carries a scoped path, a line range or offsets, and the retrieval ID when provided. Reuse the returned task ID for feedback. Unrecognized responses and continuation pages retain the original tool format.
+
+For opted-in projects, `call --compact` trims preview and index-v2 metadata and removes redundant project fields on document reads. Use the default JSON for complete records and scripts. Existing commands, writes and the JavaScript API keep their contracts.
+
+For an opted-in project, `call --rules` reads the root rules index with the same project binding. Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
 
 ```sh
 npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID"
@@ -133,6 +137,8 @@ The `bot_profile` tool stores a default ID under `~/.config/foundocs/bots/` for 
 ## Update an existing connection
 
 Accept the update offered by your installed Foundocs skill. For a project installation you can also run `npx foundocs update --root "$PWD"`. This refreshes the installed skills and managed runtime pin using the existing credential. Reconnect the host when prompted.
+
+On Windows, run the update in your usual PowerShell session under the account that owns the installation. Version 0.7.6 keeps valid private permissions and changes only access rules when necessary. If an earlier update stopped at the permissions check, run `npx --yes foundocs@0.7.6 update --root "$PWD"` from the project root. Updating directly from 0.7.4 replaces the original Foundocs `UserPromptSubmit` and `Stop` commands automatically. Restart the host to reload its hooks. If you manually edited a managed hook, reconcile the change before updating. Windows still skips the private checkpoint journal. Direct episode recording remains available.
 
 For a global installation run `npx foundocs workspace update --client CLIENT`, then use the refreshed workspace skill to relink each existing folder. Keep the original storage location if you configured one.
 

@@ -1,7 +1,5 @@
 import { ruleView } from './rule-view.mjs';
-import { briefContext } from './ranked-context.mjs';
-import { compactContext, compactRead } from './compact-context.mjs';
-import { isClient } from './skill-assets.mjs';
+import { experimentalSearch, isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -51,6 +49,7 @@ async function context(client, available, projectId, question, compact) {
   const read = (name, args) => client.callTool({ name, arguments: { project_id: projectId,
     taskId, readId: randomUUID(), purpose: 'Answer a project question', ...args } });
   if (compact) {
+    const { compactContext } = await import('./compact-context.mjs');
     const response = await compactContext({ taskId, question, available, read, resultBody });
     if (response) return response;
   }
@@ -74,9 +73,19 @@ async function updateNotice(client, tools, projectId, sessionId) {
   } catch { /* Update checks are advisory. */ }
 }
 
-export async function projectTools(operation, argv, defaultStorage) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: operation === 'context', options: { ...(operation === 'context' && { brief: { type: 'boolean' } }), ...(operation !== 'tools' && { compact: { type: 'boolean' } }), ...(operation === 'call' && { json: { type: 'string' }, rules: { type: 'boolean' }, 'known-rules': { type: 'string' } }), root: { type: 'string' }, name: { type: 'string' }, storage: { type: 'string' }, client: { type: 'string' }, 'session-id': { type: 'string' } } });
-  if (values.brief) values.compact = true;
+export async function projectTools(operation, argv, defaultStorage, renderBrief = false) {
+  const flag = { type: 'boolean' };
+  const text = { type: 'string' };
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: operation === 'context',
+    options: {
+      root: text, name: text, storage: text, client: text, 'session-id': text,
+      ...(operation === 'context' && { brief: flag, standard: flag }),
+      ...(operation !== 'tools' && { compact: flag }),
+      ...(operation === 'call' && { json: text, rules: flag, 'known-rules': text }),
+    },
+  });
   const { root, binding } = await projectBinding(values.root ?? '');
   if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
     throw new SetupError('input', 'Provide a project question.');
@@ -91,6 +100,9 @@ export async function projectTools(operation, argv, defaultStorage) {
       (!values.compact || values.name !== 'get_rules_index' || !values['session-id']?.trim())) {
     throw new SetupError('input', '--known-rules needs a compact rules call and --session-id.');
   }
+  // Resolve the opt-in from this binding on every invocation. Explicit
+  // flags left behind by an old skill cannot activate another project.
+  const preview = experimentalSearch(binding);
   let args;
   if (operation === 'call') {
     if (!values.name) throw new SetupError('input', 'Provide --name TOOL.');
@@ -115,11 +127,18 @@ export async function projectTools(operation, argv, defaultStorage) {
   try {
     const { tools } = await client.listTools();
     if (operation === 'context') {
+      const ranked = preview && !values.standard && tools.some(t => t.name === 'explore_docs' &&
+        typeof t.description === 'string' && t.description.includes('evidence --ranked')) &&
+        Array.from(positionals[0]).length <= 512;
       const [answer, update] = await Promise.all([
-        context(client, tools, binding.project_id, positionals[0], values.compact),
+        context(client, tools, binding.project_id, positionals[0], ranked),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;
+      if (ranked && values.brief && renderBrief) {
+        const { briefContext } = await import('./ranked-context.mjs');
+        return { rendered: briefContext(answer) };
+      }
       return answer;
     }
     if (!values.name) return tools.map(tool => tool.name);
@@ -132,19 +151,21 @@ export async function projectTools(operation, argv, defaultStorage) {
     ]);
     if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
     const body = resultBody(result);
-    if (values.compact && tool.name === 'get_rules_index' && !result.isError) {
+    if (!preview || !values.compact) return body;
+    if (tool.name === 'get_rules_index' && !result.isError) {
       return ruleView(body, args, {session:values['session-id'], known:values['known-rules'],
         root, workspace:binding.workspace_id, client:values.client ?? 'gemini', storage:values.storage ?? defaultStorage});
     }
-    return values.compact ? compactRead(tool.name, args, body) : body;
+    const { compactRead } = await import('./compact-context.mjs');
+    return compactRead(tool.name, args, body);
   } finally { await client.close(); }
 }
 
 export async function runToolCli(operation, args, storage) {
   try {
-    const value = await projectTools(operation, args, storage);
-    const brief = operation === 'context' && args.slice(0, args.includes('--') ? args.indexOf('--') : args.length).includes('--brief');
-    process.stdout.write((brief ? briefContext(value) : JSON.stringify(value)) + '\n');
+    const value = await projectTools(operation, args, storage, true);
+    const text = operation === 'context' && value.rendered !== undefined ? value.rendered : JSON.stringify(value);
+    process.stdout.write(text + '\n');
   } catch (error) {
     const safe = error instanceof SetupError ? { stage: error.stage, message: error.message, ...error.details }
       : { stage: 'local', message: 'Local operation failed. Check permissions and rerun; existing files and saved credentials are preserved.' };

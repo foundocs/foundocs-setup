@@ -1,15 +1,21 @@
 ---
 name: foundocs-capture-episode
-description: Record closed project discussions, deliveries, standalone decisions, discoveries and blockers. Honor explicit requests and opt-outs.
+description: Record a closed project discussion, meaningful work delivery, standalone decision, discovery or blocker as a Foundocs episode. Honor episode opt-out and explicit capture requests.
 ---
 
-Use current context and the user's language. Respect privacy and sharing limits. Skip when disabled by foundocs.json, FOUNDOCS_EPISODES or user opt-out, even on retry.
+# Capture an episode
 
-- Discussion settled, paused, changed topic or entered implementation: summarize in 1–2 sentences including open questions.
-- Delivery, including handing a running local app to the user without a PR: group implementation, tests, PR and any requested release at final handoff.
-- Standalone decision, verified discovery or material blocker: record supported outcome and remaining work.
-- Ordinary questions, edits, tests, status and turn endings alone need no capture. A trusted Stop reminder triggers one assessment only. Acknowledge skips locally.
+Use the user's language and current task context. Honor privacy requests and project sharing boundaries. Skip collection if foundocs.json disables episodes or FOUNDOCS_EPISODES is off.
 
-Search the same task/topic with stable goal and phase. Skip duplicates. Discussion close and later delivery are distinct. For work use 2–4 short blocks covering situation, choice and effect. Put artifacts and checks in evidence. Pending PR review means in progress. Completion requires verified success and no remaining work.
+| What happened? | When to record |
+| --- | --- |
+| A discussion settled, paused with an open question, changed topic or moved into implementation | Record the close in one or two sentences, including an unresolved question when applicable. |
+| A coherent work package reached its intended delivery | Record one result, including when handing a running local app to the user without a PR. If the request includes deployment, group implementation, tests, PR and release at the final handoff. |
+| A standalone decision, verified discovery or blocker materially changed the work | Record the supported outcome and remaining work. |
+| Ordinary question, intermediate edit, test, status or turn ending | Continue without a remote capture. If a trusted hook requested an assessment, acknowledge it locally with skip. |
 
-Follow the [record contract](references/capture.md). Consult [examples](references/story.md) for writing help, [recovery](references/recovery.md) for lost responses, checkpoints, conflicts or deferred candidates and [knowledge capture](../foundocs-capture-knowledge/SKILL.md) for reusable facts.
+At a recording boundary, use a stable goal and phase. Search the same task/topic for an existing episode. Skip an equivalent result. A discussion close and a later delivery have distinct boundaries. Preserve the user's opt-out even on an explicit retry.
+
+Write a short account of the situation, the choice and what changed. A work result uses 2–4 short blocks; put artifact and verification details in evidence. A PR handoff awaiting review is in progress; a completed delivery has confirmed success and no remaining work. See [examples](references/story.md) only for help writing.
+
+Use the [record contract](references/capture.md) for the pinned CLI and input. Use [retry and continuity](references/recovery.md) only for lost responses, pending checkpoints, version conflicts or deferred candidates. A Stop reminder can trigger one assessment; it never establishes a delivery. For lasting rules or reusable lessons, use [knowledge capture](../foundocs-capture-knowledge/SKILL.md).
