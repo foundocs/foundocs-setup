@@ -21,7 +21,7 @@ export function knowledgePolicy(client) {
     .replaceAll('{{FOUNDOCS_SKILL_PATH}}', `${skillDirectory(client).slice(0, -SKILL_NAME.length)}foundocs/SKILL.md`).trim();
 }
 
-// Standard skills stay identical to the published release apart from the CLI pin.
+// Both layouts support mode changes. Only preview skills teach compact search.
 const previewFiles = new Set([
   'foundocs-capture-episode/SKILL.md',
   'foundocs-capture-knowledge/SKILL.md',

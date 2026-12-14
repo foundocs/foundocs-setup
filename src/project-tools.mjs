@@ -3,7 +3,7 @@ import { experimentalSearch, isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { canonicalRoot, loadInstallation, SetupError, textFile, parseJson } from './setup.mjs';
+import { canonicalRoot, experimentalMode, loadInstallation, SetupError, textFile, parseJson } from './setup.mjs';
 import { resolveRuntime } from './runtime.mjs';
 import { openToolSession } from './bridge.mjs';
 import { globalToolOptions } from './global.mjs';
@@ -74,6 +74,17 @@ async function updateNotice(client, tools, projectId, sessionId) {
 }
 
 export async function projectTools(operation, argv, defaultStorage, renderBrief = false) {
+  if (operation === 'experimental') {
+    const { values, positionals } = parseArgs({
+      args: argv, allowPositionals: true, options: { root: { type: 'string', multiple: true } },
+    });
+    const words = positionals[0] === 'mode' ? positionals.slice(1) : positionals;
+    const action = new Map([['켜줘', 'on'], ['꺼줘', 'off'], ['상태', 'status']]).get(words[0]) ?? words[0];
+    if (values.root?.length !== 1 || words.length !== 1 || !['on', 'off', 'status'].includes(action)) {
+      throw new SetupError('input', 'Use experimental on|off|status --root ABSOLUTE_PATH.');
+    }
+    return experimentalMode(values.root[0], action);
+  }
   const flag = { type: 'boolean' };
   const text = { type: 'string' };
   const { values, positionals } = parseArgs({

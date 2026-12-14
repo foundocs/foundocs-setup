@@ -612,12 +612,72 @@ async function runtime() {
 }
 
 export async function withLock(directory, operation) {
-  const path = join(directory, 'operation.lock');
+  return withFileLock(join(directory, 'operation.lock'), operation);
+}
+
+async function withFileLock(path, operation) {
   let handle;
   try { handle = await open(path, 'wx', 0o600); }
-  catch (error) { if (error.code === 'EEXIST') fail('preflight', 'Another setup operation holds the lock. If interrupted, confirm no setup process is running before removing the private operation.lock file.', { path }); throw error; }
+  catch (error) { if (error.code === 'EEXIST') fail('preflight', 'Another setup operation holds the lock. If interrupted, confirm no setup process is running before removing the lock file.', { path }); throw error; }
   try { await handle.writeFile(String(process.pid)); return await operation(); }
   finally { await handle.close(); await rm(path, { force: true }); }
+}
+
+// The object has already passed JSON.parse. Find only the outer member's
+// value, keeping other fields (including large numeric IDs) byte-for-byte.
+function editExperimental(text, next) {
+  let depth = 0, key = true, start, end;
+  for (const { 0: token, index } of text.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\],:]/g)) {
+    if (depth === 1) {
+      if (token === ',' || token === '}') {
+        if (start !== undefined && end === undefined) end = index;
+        key = true;
+      } else if (key && token.startsWith('"')) {
+        if (JSON.parse(token) === 'experimental') {
+          if (start !== undefined) fail('preflight', 'Duplicate experimental keys in foundocs.json.');
+          start = text.indexOf(':', index + token.length) + 1;
+        }
+        key = false;
+      }
+    }
+    if (token === '{' || token === '[') depth++;
+    if (token === '}' || token === ']') depth--;
+  }
+  if (start !== undefined) {
+    const value = text.slice(start, end);
+    const offset = start + value.length - value.trimStart().length;
+    return text.slice(0, offset) + next + text.slice(offset + value.trim().length);
+  }
+  const offset = text.slice(0, text.lastIndexOf('}')).trimEnd().length;
+  const indent = text.match(/^\s*\{(\s*)"/)[1];
+  return text.slice(0, offset) + ',' + indent + '"experimental": ' + next + text.slice(offset);
+}
+
+export async function experimentalMode(rootPath, action) {
+  if (!['on', 'off', 'status'].includes(action)) fail('input', 'Invalid experimental mode.');
+  const root = await canonicalRoot(rootPath);
+  const path = join(root, 'foundocs.json');
+  async function run() {
+    const text = await textFile(path);
+    if (text === null) fail('preflight', 'Missing foundocs.json at the specified root.');
+    const binding = parseJson(text, path);
+    if (typeof binding.project_id !== 'string' || !UUID.test(binding.project_id)) {
+      fail('preflight', 'A valid project_id is required in foundocs.json.');
+    }
+    const next = action === 'on';
+    if (action === 'status' || binding.experimental === next) {
+      return { ok: true, experimental: experimentalSearch(binding), changed: false };
+    }
+    const content = editExperimental(text, next);
+    if (Buffer.byteLength(content) > 2 * 1024 * 1024 || parseJson(content, path).experimental !== next) {
+      fail('preflight', 'Cannot safely update foundocs.json.');
+    }
+    const mode = (await lstat(path)).mode & 0o777;
+    if (await textFile(path) !== text) fail('preflight', 'foundocs.json changed. Retry the command.');
+    await atomicWrite(path, content, mode);
+    return { ok: true, experimental: next, changed: true };
+  }
+  return action === 'status' ? run() : withFileLock(path + '.lock', run);
 }
 
 async function writableParent(path) {

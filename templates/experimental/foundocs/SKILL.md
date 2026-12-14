@@ -1,9 +1,11 @@
 ---
 name: foundocs
-description: Foundocs rules, questions, documents, recall and Dreaming.
+description: Foundocs rules, questions, documents, recall, Dreaming and experimental mode.
 ---
 
 Read ROOT/FOUNDOCS.md beside foundocs.json (project_id). HOST: codex, claude, gemini (Antigravity), grok-bot or generic.
+
+For direct experimental mode 켜줘 / 꺼줘 requests (ignore quotes), run the launcher with `{{CLI_VERSION}} experimental on|off --root ROOT`. To check, use `status`.
 
 ```sh
 "${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs" {{CLI_VERSION}} context --root ROOT --client HOST --compact --brief "QUESTION"

@@ -230,7 +230,10 @@ globalThis.fetch = async (url, options) => {
       const bindingPath = join(root, 'foundocs.json');
       const bindingText = await readFile(bindingPath, 'utf8');
       try {
-        await writeFile(bindingPath, JSON.stringify({ ...JSON.parse(bindingText), experimental: true }));
+        const mode = async (...args) => JSON.parse((await exec(launcher,
+          [packageVersion, 'experimental', ...args, '--root', root], { env: launchEnv })).stdout);
+        assert.equal((await mode('status')).experimental, false);
+        assert.deepEqual(await mode('on'), { ok: true, experimental: true, changed: true });
         const fallback = await exec(launcher, [packageVersion, 'context', '--root', root, '--client', client,
           '--compact', '--brief', '--', question], { env: launchEnv });
         assert.deepEqual(JSON.parse(fallback.stdout).result, JSON.parse(answer.stdout).result);
@@ -243,6 +246,8 @@ globalThis.fetch = async (url, options) => {
         assert.equal(JSON.parse(await ask()).result.data.route, 'keyword');
         assert.deepEqual(JSON.parse(await ask('--standard', '--brief')).result, standard);
         assert.match(await ask('--brief'), /keyword\n.*example.md.*Opt-in example/);
+        assert.deepEqual(await mode('off'), { ok: true, experimental: false, changed: true });
+        assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);
         for (const experimental of [false, 'true', 1, undefined]) {
           await writeFile(bindingPath, JSON.stringify({ ...JSON.parse(bindingText), experimental }));
           assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);

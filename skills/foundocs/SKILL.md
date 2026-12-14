@@ -1,11 +1,13 @@
 ---
 name: foundocs
-description: Answer questions from a bound Foundocs project, consult project rules, manage documents, recall past work, or run Dreaming when requested.
+description: Bound Foundocs project questions, rules, documents, recall, experimental mode and Dreaming.
 ---
 
 # Foundocs
 
-Read FOUNDOCS.md at the governing ROOT. HOST is codex, claude, gemini (Gemini CLI and Antigravity), grok-bot, or generic. The last two read .foundocs/skills/ directly. Use the pinned CLI. For an explicit workspace or legacy storage path, use its bin/foundocs. In PowerShell use `&` with bin/foundocs.ps1.
+Read FOUNDOCS.md at the governing ROOT. HOST is codex, claude, gemini (Gemini CLI and Antigravity), grok-bot, or generic. The last two read .foundocs/skills/ directly. Use the pinned CLI. For custom or legacy storage use its bin/foundocs. PowerShell uses `&` with bin/foundocs.ps1.
+
+For direct experimental mode 켜줘 / 꺼줘 requests (ignore quotes), run the launcher with `{{CLI_VERSION}} experimental on|off --root ROOT`. To check, use `status`.
 
 For project questions:
 
@@ -13,9 +15,9 @@ For project questions:
 "${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs" {{CLI_VERSION}} context --root ROOT --client HOST "QUESTION"
 ```
 
-On first use in a chat add `--session-id UUID` (host conversation ID or one fresh UUID reused for this chat). An offered update follows [updates](references/updates.md). Answer from sufficient passages, cite their paths and versions or lines, and mention the concrete Foundocs finding. For delivered retrievals, submit known outcomes with report_retrieval_evaluations under the returned taskId (retrievalId, fresh requestId, verdict and reason per item). Use [lookup](references/lookup.md) for weak results, exact paths or feedback recovery.
+On first use add `--session-id UUID` (host ID or one fresh UUID per chat). For offers follow [updates](references/updates.md). Answer from sufficient passages, cite their paths and versions or lines, and mention the concrete Foundocs finding. For delivered retrievals, submit known outcomes with report_retrieval_evaluations under the returned taskId (retrievalId, fresh requestId, verdict and reason per item). Use [lookup](references/lookup.md) for weak results, exact paths or feedback recovery.
 
-For the first call, include the chat UUID for an update notice on stderr. Use PROJECT_ID from foundocs.json.
+Use PROJECT_ID from foundocs.json. Update notices go to stderr.
 
 ```sh
 "${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs" {{CLI_VERSION}} call --root ROOT --client HOST --name get_project_context --session-id UUID --json '{"project_id":"PROJECT_ID","view":"index-v2"}'
