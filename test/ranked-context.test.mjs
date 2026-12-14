@@ -42,3 +42,15 @@ test('invalid sources fall back to raw response and omitted evidence stays weak'
   answer.result.data.items[0].excerpt='😀'.repeat(2000);
   assert.equal(briefContext(answer),'t keyword weak');
 });
+
+test('semantic agreement breaks close project ties while keeping a different constraint', async () => {
+  const sources=['one','two'].map(id=>({path:'/docs/'+id+'.md',scopedPath:'docs/'+id+'.md',version:1,id}));
+  const rows=sources.map((s,i)=>({path:s.scopedPath,line:2,text:s.id+' evidence',project:true,score:1-i*.02}));
+  const read=async name=>({structuredContent:{ok:true,data:name==='explore_docs'?
+    {sources,complete:true,output:'Evidence: ranked weak\n'+rows.map(r=>JSON.stringify(r)).join('\n')}:
+    {status:'ready',items:[{...sources[1],excerpt:'two evidence',startOffset:0,endOffset:12}]}}});
+  const answer=await compactContext({taskId:'t',question:'evidence',read,resultBody:r=>r.structuredContent,
+    available:[{name:'explore_docs',description:'evidence --ranked'},{name:'semantic_search_docs'}]});
+  assert.equal(answer.result.data.route,'hybrid');
+  assert.deepEqual(answer.result.data.items.map(i=>i.excerpt),['two evidence','one evidence']);
+});
