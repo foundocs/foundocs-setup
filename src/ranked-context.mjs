@@ -421,7 +421,7 @@ function versionOf({ receipt, source }) {
 
 // Preserve every citation selected by the ranker. Use sparse context only
 // when the complete rendered answer still fits the original brief limit.
-function widenPassages(answer, rows) {
+function widenPassages(answer, rows, semantic) {
   const { items } = answer.result.data;
   if (!items.length || renderBrief(answer, true) === undefined) return;
   for (let i = 0; i < items.length; i++) {
@@ -431,7 +431,8 @@ function widenPassages(answer, rows) {
       const passage = passageFor(item, row);
       if (!passage || passage.text.length <= length) continue;
       const { text, at } = passage;
-      const limit = row.project ? (i ? 280 : 495) : (i ? 720 : 1600);
+      // Limit added prose on the last keyword-only alternative. Never cut the ranked excerpt.
+      const limit = row.project ? (i ? 280 : 495) : (i === 2 && !semantic ? 400 : i ? 720 : 1600);
       for (let size = Math.min(text.length, limit); size > length; size = Math.floor(size * 0.74)) {
         const start = Math.max(0, Math.min(text.length - size, at - Math.floor((size - length) / 2)));
         const excerpt = text.slice(start, start + size).join('');
@@ -663,7 +664,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       data: { route, weak: lexical.weak || (verify && route === 'hybrid') || !items.length, items },
     },
   };
-  if (withContext) widenPassages(response, lexical.rows);
+  if (withContext) widenPassages(response, lexical.rows, semantic);
   return response;
 }
 

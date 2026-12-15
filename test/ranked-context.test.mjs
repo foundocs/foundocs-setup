@@ -195,3 +195,16 @@ test('a lower-ranked answer may supply a separate qualifier within the same budg
   assert.equal(result.items[1].lines, '2-2')
   assert.equal((await proseAnswer({extra, advertised:false})).items[1].excerpt, 'Office hours')
 })
+
+test('without semantic search only the third prose addition gets a smaller limit', async () => {
+  const extra = ['north', 'south'].map((name,i)=>({
+    path:'docs/' + name + '.md', line:2, score:0.91 - i * 0.06, text: name + ' office',
+    prose:{text: name + ' office ' + 'open '.repeat(104), startOffset:20},
+  }));
+  const { items } = await proseAnswer({extra});
+  assert.equal(items.length,3);
+  assert.equal(items[1].excerpt,extra[0].prose.text);
+  assert.equal(Array.from(items[2].excerpt).length,400);
+  assert.ok(items[2].excerpt.includes(extra[1].text));
+  assert.equal(items[2].lines,'2-2');
+});
