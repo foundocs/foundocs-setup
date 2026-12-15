@@ -117,3 +117,81 @@ test('weak project search can use later vector evidence without expanding the re
     await run('Other 주제'),
   ]) assert.ok(!rows.some((x) => x.path === 'docs/editor-permissions.md'));
 });
+
+async function proseAnswer({ brief = true, advertised = true, question = 'What happened?', dense, text, extra = [] } = {}) {
+  const rows = [{ path: 'docs/a.md', line: 3, text: 'observatory opened', score: dense ? 0.4 : 1,
+    prose: { text: text ?? '🌐 The observatory opened in 1964.', startOffset: 4 } }, ...extra];
+  const commands = [];
+  const answer = await compactContext({
+    taskId: 't', question, brief,
+    available: [{ name:'explore_docs', description: advertised ? 'evidence --ranked --context' : 'evidence --ranked' },
+      ...(dense ? [{ name:'semantic_search_docs' }] : [])],
+    resultBody: r => r.structuredContent,
+    read: async (name, args) => {
+      if (name === 'semantic_search_docs') return { structuredContent: { ok:true, data:{ status:'ready', items:[dense] } } };
+      commands.push(args.command);
+      return { structuredContent: { ok:true, data:{
+        complete:true, sources: rows.map((row, i) => ({ path:'/' + row.path, id:String(i), version:4, scopedPath:row.path })),
+        output: 'Evidence: ranked ' + (dense ? 'weak' : 'matched') + '\n' + rows.map(row => JSON.stringify(row)).join('\n') + '\n',
+      } } };
+    },
+  });
+  return { commands, out:briefContext(answer), items:answer.result.data.items };
+}
+
+test('only brief searches with server support can widen a ranked line', async () => {
+  const result = await proseAnswer();
+  assert.deepEqual(result.commands, ['evidence --ranked --context "What happened?" /docs']);
+  assert.match((await proseAnswer({ question:'observatory' })).commands[0], /--context/);
+  assert.match(result.out, /@4:3 "🌐 The observatory opened in 1964\."/);
+  for (const options of [{ brief:false }, { advertised:false }, { question:'x' }]) {
+    const old = await proseAnswer(options);
+    assert.doesNotMatch(old.commands[0], /--context/);
+    assert.equal(old.items[0].excerpt, 'observatory opened');
+  }
+});
+
+test('only a matching version and exact scalar overlap can widen a vector citation', async () => {
+  const dense = { path:'docs/a.md', version:4, startOffset:10, endOffset:28, excerpt:'observatory opened' };
+  const { items:[lead] } = await proseAnswer({ dense });
+  assert.equal(lead.startOffset, 4);
+  assert.equal(lead.excerpt, '🌐 The observatory opened in 1964.');
+  assert.equal(lead.endOffset, 4 + Array.from(lead.excerpt).length);
+  for (const override of [{version:3}, {startOffset:11,endOffset:29}, {endOffset:29}]) {
+    const res = await proseAnswer({ dense:{...dense,...override} });
+    assert.equal(res.items[0].excerpt, dense.excerpt);
+  }
+});
+
+test('widening preserves trailing citations and never duplicates the second excerpt', async () => {
+  const extra = [{ path:'docs/b.md', line:1, score:1, text:'the second citation' },
+    { path:'docs/c.md', line:1, score:1, text:'the third citation' }];
+  const text = '🫧'.repeat(740) + 'observatory opened' + '🫧'.repeat(740);
+  const result = await proseAnswer({ text, extra });
+  assert.equal(result.out.split('\n').length, 4);
+  assert.match(result.items[0].excerpt, /observatory opened/);
+  assert.ok(Array.from(result.items[0].excerpt).length < 1200);
+  assert.ok(!result.out.includes('�'));
+  const duplicate = await proseAnswer({ text:'observatory opened the second citation', extra });
+  assert.ok(!duplicate.items[0].excerpt.includes(extra[0].text));
+});
+
+test('neighboring lines retain CRLF, version and precise citation bounds', async () => {
+  const text = '🛤 First.\r\n\r\nThe observatory opened.\r\nNext.'
+  const result = await proseAnswer({ text })
+  assert.equal(result.items[0].lines, '1-4')
+  assert.equal(result.items[0].excerpt, text)
+  assert.equal(result.commands.length, 1)
+  for (const wrong of ['a\nb\nc\nobservatory opened', 'observatory opened twice, observatory opened', 'other subject']) {
+    assert.equal((await proseAnswer({ text: wrong })).items[0].excerpt, 'observatory opened')
+  }
+})
+
+test('a lower-ranked answer may supply a separate qualifier within the same budget', async () => {
+  const extra = [{ path:'docs/b.md', line:2, score:0.85, text:'Office hours',
+    prose:{text:'Office hours vary on Mondays.', startOffset:23} }]
+  const result = await proseAnswer({ extra })
+  assert.equal(result.items[1].excerpt, 'Office hours vary on Mondays.')
+  assert.equal(result.items[1].lines, '2-2')
+  assert.equal((await proseAnswer({extra, advertised:false})).items[1].excerpt, 'Office hours')
+})

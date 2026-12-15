@@ -1,6 +1,6 @@
 # Resolve missing evidence
 
-Start with the pinned compact context. When keyword-only results are weak and insufficient, replace --compact --brief with --standard to get the original evidence windows once. Reuse the same question, root and client. Do not retry permission errors. For known paths or symbols use focused `explore_docs` ranges. For meaning when enabled, try `semantic_search_docs` if not already covered. Cite supporting paths with versions or lines.
+Use the original question with pinned compact context. Check all excerpts. A weak rank alone needs no retry. Batch gaps once. Pair up to two focused searches or read unseen text next to a citation via sed or get_docs (600 characters per side, nonzero offset needs versionToken). For weak keyword misses try --standard once with the same question, root and client. Never retry permission failures. Use semantic_search_docs for meaning if enabled and unused. Cite paths and versions or lines.
 
 For keyword evidence use `explore_docs` with `evidence "QUESTION" /docs` or a narrower folder. On weak results choose up to four distinct literals yourself: `evidence --terms /docs "TERM 1" "TERM 2"`. Read passages directly or resolve competing file/line matches with bounded `sed`. On older servers use `rg` and `sed`. Shortlists can miss evidence. State remaining gaps.
 
