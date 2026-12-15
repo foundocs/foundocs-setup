@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.7",
+  "version": "0.7.8",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Keep standard search by default. Set experimental to boolean true in the project foundocs.json to try cited keyword-first search with optional vector results."
+    "summary": "Experimental search adds nearby text to brief citations on supported servers and guides partial reads. Standard search stays unchanged."
   },
   "type": "module",
   "bin": {
