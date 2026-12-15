@@ -33,6 +33,7 @@ function readRanked(data) {
       lines: row.line + '-' + row.line,
       score: row.score,
       project: row.project === true,
+      prose: row.prose,
     });
   }
   return { rows, weak: header.startsWith('Evidence: ranked weak') };
@@ -388,9 +389,77 @@ function corroboratedThird(question, rows, dense) {
   if (matches.length === 1) rows.splice(2, 0, { ...matches[0], complement: true });
 }
 
-export async function rankedContext({ taskId, question, read, resultBody, semantic }) {
+// Both offsets are Unicode scalar positions. Only join intervals when their
+// overlap agrees exactly, including newlines and whitespace.
+function passageFor(item, row) {
+  const prose = row.prose;
+  if (!prose || typeof prose.text !== 'string' || prose.text.length > 3600 ||
+      !prose.text.includes(row.text) || !Number.isSafeInteger(prose.startOffset) || prose.startOffset < 0 ||
+      sourcePath(row) !== item.path || versionOf(row) !== item.version) return;
+  const text = Array.from(prose.text);
+  const old = Array.from(item.excerpt);
+  if (item.lines) {
+    if (prose.text.indexOf(row.text) !== prose.text.lastIndexOf(row.text)) return;
+    if (item.lines !== row.lines || row.text !== item.excerpt) return;
+    return { text, at: Array.from(prose.text.slice(0, prose.text.indexOf(item.excerpt))).length };
+  }
+  const start = item.startOffset;
+  if (!Number.isSafeInteger(start) || start < 0 || item.endOffset !== start + old.length) return;
+  const shift = prose.startOffset - start;
+  const a = Math.max(shift, 0);
+  const b = Math.min(shift + text.length, old.length);
+  if (b - a < 12 || old.slice(a, b).join('') !== text.slice(a - shift, b - shift).join('')) return;
+  return {
+    text: [...text.slice(0, a - shift), ...old, ...text.slice(b - shift)],
+    at: a - shift,
+  };
+}
+
+function versionOf({ receipt, source }) {
+  return receipt?.version ?? source.version ?? Number(source.versionToken?.match(/:(\d+)"?$/)?.[1]);
+}
+
+// Preserve every citation selected by the ranker. Use sparse context only
+// when the complete rendered answer still fits the original brief limit.
+function widenPassages(answer, rows, semantic) {
+  const { items } = answer.result.data;
+  if (!items.length || renderBrief(answer, true) === undefined) return;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const length = Array.from(item.excerpt).length;
+    for (const row of rows) {
+      const passage = passageFor(item, row);
+      if (!passage || passage.text.length <= length) continue;
+      const { text, at } = passage;
+      // Limit added prose on the last keyword-only alternative. Never cut the ranked excerpt.
+      const limit = row.project ? (i ? 280 : 495) : (i === 2 && !semantic ? 400 : i ? 720 : 1600);
+      for (let size = Math.min(text.length, limit); size > length; size = Math.floor(size * 0.74)) {
+        const start = Math.max(0, Math.min(text.length - size, at - Math.floor((size - length) / 2)));
+        const excerpt = text.slice(start, start + size).join('');
+        if (items.some((other, j) => j !== i && excerpt.includes(other.excerpt))) continue;
+        const next = { ...item, excerpt };
+        if (item.lines) {
+          const line = Number(item.lines.split('-')[0]);
+          const breaks = (s) => (s.match(/\r\n?|\n/g) ?? []).length;
+          const from = line - breaks(text.slice(start, at).join(''));
+          if (from < 1) continue;
+          next.lines = from + '-' + (from + breaks(excerpt));
+        } else {
+          next.startOffset = item.startOffset - at + start;
+          next.endOffset = next.startOffset + size;
+        }
+        items[i] = next;
+        if (renderBrief(answer, true) !== undefined) break;
+        items[i] = item;
+      }
+      if (items[i] !== item) break;
+    }
+  }
+}
+
+export async function rankedContext({ taskId, question, read, resultBody, semantic, withContext = false }) {
   const answer = await read('explore_docs', {
-    command: 'evidence --ranked ' + JSON.stringify(question) + ' /docs',
+    command: 'evidence --ranked ' + (withContext ? '--context ' : '') + JSON.stringify(question) + ' /docs',
     maxChars: 16000,
   });
   const raw = (result) => ({ taskId, result: resultBody(result) });
@@ -502,7 +571,11 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       }
     }
   }
-  if (lexical.weak && vectorOff) await windowFallback(question, rows, read);
+  // A ranked window already covers the surrounding prose. Re-query only
+  // when the server did not supply one. Retain legacy fallback on old servers.
+  if (lexical.weak && vectorOff && !(withContext && rows.some(r => typeof r.prose?.text === 'string' && r.prose.text.includes(r.text)))) {
+    await windowFallback(question, rows, read);
+  }
   const items = [];
   for (let row of rows) {
     if (items.length === 3) break;
@@ -542,12 +615,12 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       )
     )
       continue;
-    if (!row.project && items.length && !lexical.weak && row.score < 0.79 * lexical.rows[0].score) continue;
+    if (!row.project && items.length && !lexical.weak && row.score < (withContext ? 0.63 : 0.79) * lexical.rows[0].score) continue;
     if (
       !row.project &&
       items.length === 2 &&
       row.score !== undefined &&
-      row.score < 0.7 * lexical.rows[0].score
+      row.score < (withContext && !row.project ? 0.42 : 0.7) * lexical.rows[0].score
     )
       continue;
     if (items.length === 2 && row.score === undefined && !row.complement) continue;
@@ -563,8 +636,7 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
       )
     )
       continue;
-    const version =
-      receipt?.version ?? source.version ?? Number(source.versionToken?.match(/:(\d+)"?$/)?.[1]);
+    const version = versionOf(row);
     if (!path || !Number.isSafeInteger(version)) return raw(answer);
     items.push({
       path,
@@ -585,16 +657,22 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
     }
   }
   // Vector similarity is not a proof that a missing constraint was satisfied.
-  return {
+  const response = {
     taskId,
     result: {
       ok: true,
       data: { route, weak: lexical.weak || (verify && route === 'hybrid') || !items.length, items },
     },
   };
+  if (withContext) widenPassages(response, lexical.rows, semantic);
+  return response;
 }
 
 export function briefContext(answer) {
+  return renderBrief(answer, false);
+}
+
+function renderBrief(answer, requireAll) {
   const data = answer.result?.data;
   if (
     answer.update ||
@@ -615,7 +693,10 @@ export function briefContext(answer) {
   let out = answer.taskId + ' ' + data.route + (data.weak ? ' weak' : '');
   for (const item of data.items) {
     const next = out + '\n' + line(item);
-    if (!withinBudget(next)) break;
+    if (!withinBudget(next)) {
+      if (requireAll) return;
+      break;
+    }
     out = next;
   }
   if (!out.includes('\n') && !data.weak) out += ' weak';

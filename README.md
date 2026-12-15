@@ -21,7 +21,7 @@ Copy the installation prompt from the Foundocs agent integration into the intend
 Open **에이전트 설정** in the intended Foundocs project.
 
 - **New installation:** Copy the complete project JSON from the installation prompt. Keep `version` (1), `projectId`, `workspaceId`, `attemptId`, `code`, `exchangeUrl` and `mcpUrl` together. The installer exchanges the one-time code for a credential stored outside the project.
-- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.7 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
+- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.8 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
 
 Keep keys, codes and installation JSON out of command arguments, shell history, project files and commits.
 
@@ -48,7 +48,7 @@ CLIENT_ID=grok-bot
 
 ### 3. Configure the host
 
-For a fresh 0.7.7 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.7 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
+For a fresh 0.7.8 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.8 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
 
 - **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
 - **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
@@ -59,9 +59,9 @@ For CLI clients, use the pinned launcher in the installed Foundocs skill. Keep t
 
 ```bash
 launcher="${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs"
-"$launcher" 0.7.7 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
-"$launcher" 0.7.7 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
-"$launcher" 0.7.7 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
+"$launcher" 0.7.8 context --root "$PWD" --client "$CLIENT_ID" "How does this project handle releases?"
+"$launcher" 0.7.8 tools --root "$PWD" --client "$CLIENT_ID" --name get_project_context
+"$launcher" 0.7.8 call --root "$PWD" --client "$CLIENT_ID" --name get_project_context --json '{"project_id":"PROJECT_ID"}'
 ```
 
 ### 4. Verify the connection
@@ -90,6 +90,8 @@ npx foundocs context --client codex --root "$PWD" "How does this project handle 
 ```
 
 Search experiments are off by default. Keep the existing keys in the governing project's `foundocs.json` and add the top-level boolean `"experimental": true`. Strings, numbers and missing values leave the project on the standard path. Committing this file enables the setting for other checkouts with a compatible CLI. It does not enable vector indexing.
+
+With experimental mode enabled, `context --brief` can include nearby text within the existing response budget when the server supports it. Check the cited excerpts first. If a detail is missing, read just the adjacent lines or a versioned range. Older servers keep the previous response format.
 
 Ask your agent “experimental mode 켜줘” or “experimental mode 꺼줘”. For a read-only check, ask “experimental mode 상태 알려줘”. The CLI also accepts these commands from the project root.
 

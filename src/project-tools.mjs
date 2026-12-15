@@ -44,13 +44,13 @@ function resultBody(result) {
   return result.structuredContent ?? result.content;
 }
 
-async function context(client, available, projectId, question, compact) {
+async function context(client, available, projectId, question, compact, brief) {
   const taskId = randomUUID();
   const read = (name, args) => client.callTool({ name, arguments: { project_id: projectId,
     taskId, readId: randomUUID(), purpose: 'Answer a project question', ...args } });
   if (compact) {
     const { compactContext } = await import('./compact-context.mjs');
-    const response = await compactContext({ taskId, question, available, read, resultBody });
+    const response = await compactContext({ taskId, question, available, read, resultBody, brief });
     if (response) return response;
   }
   if (available.some(tool => tool.name === 'semantic_search_docs')) {
@@ -142,7 +142,7 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
         typeof t.description === 'string' && t.description.includes('evidence --ranked')) &&
         Array.from(positionals[0]).length <= 512;
       const [answer, update] = await Promise.all([
-        context(client, tools, binding.project_id, positionals[0], ranked),
+        context(client, tools, binding.project_id, positionals[0], ranked, values.brief && renderBrief),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;

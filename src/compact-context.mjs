@@ -62,11 +62,13 @@ function project(taskId, rows, route, weak) {
   return { taskId, result: { ok: true, data: { route, weak: weak || !items.length, items } } };
 }
 
-export async function compactContext({ taskId, question, available, read, resultBody }) {
+export async function compactContext({ taskId, question, available, read, resultBody, brief = false }) {
   const supports = name => available.some(tool => tool.name === name);
   if (available.some(t => t.name === 'explore_docs' && t.description?.includes('evidence --ranked')) &&
       Array.from(question).length <= 512) {
-    return rankedContext({taskId,question,read,resultBody,semantic:supports('semantic_search_docs')});
+    const withContext = brief && question.trim().length > 1 &&
+      available.some(t => t.name === 'explore_docs' && t.description?.includes('evidence --ranked --context'));
+    return rankedContext({taskId,question,read,resultBody,withContext,semantic:supports('semantic_search_docs')});
   }
   const words = terms(question);
   const ids = [...new Set((question.match(symbol) ?? []).map(x => x.toLowerCase()))];
