@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process';
+import { homedir } from 'node:os';
 import { readFile, realpath } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { episodeCheckpoint } from '../../foundocs/scripts/episode-checkpoint.mjs';
@@ -40,51 +40,36 @@ export async function recordEpisode({ root, client, storage, input, submit }) {
   return { status: 'confirmed', disposition: result.disposition, episode: result.episode ?? null };
 }
 
-async function callPinnedCli(values, payload, cliPath) {
-  let executable = process.execPath;
-  let args;
-  if (cliPath) args = [cliPath];
-  else {
-    const release = JSON.parse(await readFile(new URL('../../foundocs/release.json', import.meta.url), 'utf8'));
-    if (!/^\d+\.\d+\.\d+$/.test(release.version)) throw new Error('Invalid installed release.');
-    if (process.platform === 'win32') args = [join(dirname(process.execPath), 'node_modules/npm/bin/npx-cli.js')];
-    else { executable = 'npx'; args = []; }
-    args.push('--yes', 'foundocs@' + release.version);
-  }
-  args.push('call', '--root', values.root, '--client', values.client, '--name', 'capture_episode');
-  if (values.storage) args.push('--storage', values.storage);
-  const child = spawn(executable, args, { stdio: ['pipe', 'pipe', 'ignore'] });
-  const output = [];
-  child.stdout.on('data', chunk => output.push(chunk));
-  child.stdin.on('error', () => {}); // A failed child can close stdin before reading.
-  const exit = new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
-  child.stdin.end(JSON.stringify(payload));
-  const status = await exit;
-  let body;
-  try { body = JSON.parse(Buffer.concat(output).toString('utf8')); } catch { /* Unknown delivery. */ }
-  if (status !== 0 || body?.ok !== true) {
-    const code = body?.error?.code;
-    throw new Error('Capture was not confirmed' + (typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? ' (' + code + ')' : '') + '. Keep the original input for recovery.');
-  }
-  return body.data;
-}
-
-export async function runRecord(argv, cliPath) {
-  const { values } = parseArgs({ args: argv, options: { root: { type: 'string' }, client: { type: 'string' }, storage: { type: 'string' } } });
+export async function runRecord(argv, { storage, submit }) {
+  const { values } = parseArgs({ args: argv, options: {
+    root: { type: 'string' }, client: { type: 'string' }, storage: { type: 'string', default: storage },
+    json: { type: 'string', multiple: true },
+  } });
+  if (values.json?.length > 1) throw new Error('Supply a single capture.');
   const chunks = [];
   let bytes = 0;
-  for await (const chunk of process.stdin) {
+  const source = values.json ? [Buffer.from(values.json[0])] : process.stdin;
+  for await (const chunk of source) {
     bytes += chunk.length;
     if (bytes > 1024 * 1024) throw new Error('Capture input exceeds 1 MiB.');
     chunks.push(chunk);
   }
   const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  const result = await recordEpisode({ ...values, input, submit: payload => callPinnedCli(values, payload, cliPath) });
+  if (values.json && (input?.checkpoint !== undefined || input?.slot !== undefined)) throw new Error('Use private stdin for checkpoints.');
+  const result = await recordEpisode({ ...values, input, submit: payload => submit(values, payload) });
   process.stdout.write(JSON.stringify(result) + '\n');
   if (!['disabled', 'confirmed', 'already_acknowledged'].includes(result.status)) process.exitCode = 1;
 }
 
+// Older instructions may still invoke the script directly. Use the same installed pin.
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  try { await runRecord(process.argv.slice(2)); }
-  catch { process.stderr.write('Foundocs could not confirm this capture. Keep the same input and check the binding and recovery guide.\n'); process.exitCode = 1; }
+  try {
+    const args = process.argv.slice(2);
+    // --storage selects data only. Never use a command-line override as an import path.
+    const storage = process.env.FOUNDOCS_SETUP_HOME ?? process.env.STEERDOCS_SETUP_HOME ?? join(homedir(), '.local/share/foundocs/setup');
+    const { version } = JSON.parse(await readFile(new URL('../../foundocs/release.json', import.meta.url), 'utf8'));
+    if (!isAbsolute(storage) || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid installed release.');
+    const { runToolCli } = await import(pathToFileURL(join(storage, 'cli', version + '.mjs')));
+    await runToolCli('episode', ['record', ...args], storage);
+  } catch { process.stderr.write('Foundocs could not confirm this capture. Keep the same input and check the binding and recovery guide.\n'); process.exitCode = 1; }
 }

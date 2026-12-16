@@ -173,7 +173,16 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   } finally { await client.close(); }
 }
 
-export const launcherInfo = { version: metadata.version, commands: ['context', 'tools', 'call', 'experimental', 'doctor', 'initial-import'] };
+async function submitEpisode({ root, client, storage }, payload) {
+  const project = await openProject(root, { client, storageDir: storage });
+  try {
+    const result = await project.callTool('capture_episode', payload);
+    if (!result.isError && result.structuredContent?.ok === true) return result.structuredContent.data;
+    throw new SetupError('capture', 'Capture was not confirmed. Keep the original input for recovery.');
+  } finally { await project.close(); }
+}
+
+export const launcherInfo = { version: metadata.version, commands: ['context', 'tools', 'call', 'experimental', 'doctor', 'initial-import', 'episode'] };
 
 export async function runToolCli(operation, args, storage) {
   try {
@@ -181,6 +190,17 @@ export async function runToolCli(operation, args, storage) {
       if (args.length !== 2 || args[0] !== '--root') throw new SetupError('input', 'Use doctor --root ABSOLUTE_PATH.');
       const result = await doctor(args[1], { storageDir: storage });
       process.stdout.write(JSON.stringify(result) + '\n');
+      return;
+    }
+    if (operation === 'episode') {
+      if (args[0] !== 'record') throw new SetupError('input', 'Use episode record --root ABSOLUTE_PATH --client CLIENT with private stdin or --json for public input.');
+      const { runRecord } = await import('../skills/foundocs-capture-episode/scripts/record.mjs');
+      try { await runRecord(args.slice(1), { storage, submit: submitEpisode }); }
+      catch (error) {
+        if (error instanceof SetupError) throw error;
+        // Parser and transport errors can include private capture text.
+        throw new SetupError('capture', 'Could not confirm this capture. Keep the original input, check the binding and use private stdin for checkpoints.');
+      }
       return;
     }
     if (operation === 'initial-import') {

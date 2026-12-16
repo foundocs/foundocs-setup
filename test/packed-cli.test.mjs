@@ -89,6 +89,7 @@ globalThis.fetch = async (url, options) => {
   const requests = [];
   const issuedKeys = new Set(), authenticatedKeys = new Set();
   const serverErrors = [];
+  const captures = [];
   let advertiseRanking = false, checkOffers = false, searches = 0;
   const server = createServer(async (request, response) => {
     try {
@@ -120,7 +121,13 @@ globalThis.fetch = async (url, options) => {
       if (data.method.startsWith('notifications/')) { response.writeHead(202).end(); return; }
       let result;
       if (data.method === 'initialize') result = { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'packed-cli-fixture', version: '1' } };
+      else if (checkOffers && data.method === 'tools/call' && data.params.name === 'capture_episode') {
+        captures.push(data.params.arguments);
+        const structuredContent = { ok: true, data: { disposition: 'created', candidate: { id: attemptId }, episode: { id: workspaceId, version: 1 } } };
+        result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
+      }
       else if (checkOffers && data.method === 'tools/list') result = { tools: [
+        { name: 'capture_episode', inputSchema: { type: 'object' } },
         { name: 'get_project_context', inputSchema: { type: 'object' } },
         { name: 'search_docs', inputSchema: { type: 'object', properties: { scope: {}, view: {}, memoryStatus: {} } } },
       ] };
@@ -175,7 +182,7 @@ globalThis.fetch = async (url, options) => {
     }
     const episodeRoot = join(root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs-capture-episode');
     const episodeAssets = ['SKILL.md', 'references/capture.md', 'references/story.md', 'references/recovery.md', 'scripts/record.mjs'];
-    for (const name of episodeAssets) assert.equal(await readFile(join(episodeRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-episode', name), 'utf8'));
+    for (const name of episodeAssets) assert.equal(await readFile(join(episodeRoot, name), 'utf8'), (await readFile(join(extracted, 'skills/foundocs-capture-episode', name), 'utf8')).replaceAll('{{CLI_VERSION}}', packageVersion));
     assert.equal(JSON.parse(await readFile(join(foundocsRoot, 'release.json'), 'utf8')).version, packageVersion);
     const [installationName] = await readdir(join(storage, 'projects'));
     const directory = join(storage, 'projects', installationName);
@@ -356,7 +363,7 @@ globalThis.fetch = async (url, options) => {
         .replaceAll('{{CLI_VERSION}}', packageVersion));
     }
     assert.equal(JSON.parse(await readFile(join(foundocsRoot, 'release.json'), 'utf8')).version, packageVersion);
-    for (const name of episodeAssets) assert.equal(await readFile(join(episodeRoot, name), 'utf8'), await readFile(join(extracted, 'skills/foundocs-capture-episode', name), 'utf8'));
+    for (const name of episodeAssets) assert.equal(await readFile(join(episodeRoot, name), 'utf8'), (await readFile(join(extracted, 'skills/foundocs-capture-episode', name), 'utf8')).replaceAll('{{CLI_VERSION}}', packageVersion));
     const checkerScript = join(foundocsRoot, 'scripts/check-update.mjs');
     const check = async (checkerEnv, extra = []) => JSON.parse((await exec(process.execPath,
       [checkerScript, '--root', root, ...extra], { cwd: root, env: { ...checkerEnv, PATH: '' } })).stdout);
@@ -458,11 +465,44 @@ globalThis.fetch = async (url, options) => {
     assert.equal(searches, 1);
     assert.deepEqual(await launch([packageVersion, 'initial-import', 'offer', '--root', root, '--client', 'gemini']), result.initialImport);
     assert.equal(searches, 2);
+    assert.ok(result.antigravityPermissions.rules.includes('command("' + result.cliPath + '")'));
+    const args = ['--root', root, '--client', 'gemini'];
+    const capture = { requestId: attemptId, expectedEpisodeVersion: 0 };
+    const json = JSON.stringify({ capture });
+    const record = [packageVersion, 'episode', 'record', ...args];
+    const confirmed = await launch([...record, '--json', json]);
+    assert.equal(confirmed.status, 'confirmed');
+    assert.equal(confirmed.episode.id, workspaceId);
+    const legacy = join(root, '.agents/skills/foundocs-capture-episode/scripts/record.mjs');
+    const previous = await exec(process.execPath, [legacy, ...args, '--json', json],
+      { ...isolated, env: { ...isolated.env, FOUNDOCS_SETUP_HOME: storage } });
+    assert.deepEqual(JSON.parse(previous.stdout), confirmed);
+    const stdin = spawn(result.cliPath, record, isolated);
+    let output = '';
+    stdin.stdout.on('data', chunk => output += chunk);
+    stdin.stdin.end(json);
+    assert.equal(await new Promise((resolve, reject) => {
+      stdin.once('error', reject);
+      stdin.once('close', resolve);
+    }), 0);
+    assert.deepEqual(JSON.parse(output), confirmed);
+    const npm = await exec(process.execPath, [cli, ...record.slice(1), '--storage', storage, '--json', json], isolated);
+    assert.deepEqual(JSON.parse(npm.stdout), confirmed);
+    for (const bad of ['malformed-secret', JSON.stringify({ capture, checkpoint: 'test', slot: 'delivery' }),
+      JSON.stringify({ capture: { ...capture, project_id: workspaceId } })]) {
+      await assert.rejects(launch([...record, '--json', bad]), error => error.code === 1 && !error.stderr.includes(bad));
+    }
+    await assert.rejects(launch([...record, '--json', json, '--json', json]));
+    await assert.rejects(launch([packageVersion, 'episode', 'unknown']), /episode record/);
+    assert.deepEqual(captures, Array(4).fill({ ...capture, project_id: projectId }));
     const oldPin = join(storage, 'cli', '0.7.8');
     await cp(join(storage, 'cli', packageVersion + '.node'), oldPin + '.node');
     await writeFile(oldPin + '.mjs', 'export function runToolCli(operation) { console.log(JSON.stringify(operation)); }');
     assert.equal(await launch(['0.7.8', 'call']), 'call');
     await assert.rejects(launch(['0.7.8', 'doctor']), /context\|tools\|call\|experimental/);
+    await writeFile(oldPin + '.mjs', "export const launcherInfo = {commands:['call','doctor','initial-import']}; export function runToolCli(op) {console.log(JSON.stringify(op))}");
+    assert.equal(await launch(['0.7.8', 'doctor']), 'doctor');
+    await assert.rejects(launch(['0.7.8', 'episode', 'record']), /supports call\|doctor\|initial-import only/);
     await assert.rejects(launch([packageVersion, 'rollback']), /Use foundocs VERSION/);
     await writeFile(join(root, '.agents/skills/foundocs/SKILL.md'), 'edited');
     await assert.rejects(launch([packageVersion, 'doctor', '--root', root]), error => JSON.parse(error.stderr).skills.status === 'conflict');

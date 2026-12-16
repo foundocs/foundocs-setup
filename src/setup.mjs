@@ -1017,6 +1017,26 @@ async function checkSkills(root, directory, manifest, oldFormat) {
   return skillsInstalled(manifest.client);
 }
 
+// Display only. Never interpolate arbitrary paths or hosts into permission syntax.
+function antigravityPermissions(cliPath, endpoint) {
+  const storage = dirname(dirname(cliPath));
+  const host = new URL(endpoint).hostname;
+  const rules = [];
+  const optionalWrites = [];
+  const safePath = /^[\p{L}\p{N} ._/@:+#\\-]+$/u.test(cliPath) &&
+    (process.platform === 'win32' || !cliPath.includes('\\')) && storage.trim() === storage && dirname(storage) !== storage;
+  if (safePath) {
+    rules.push('command(' + (cliPath.includes(' ') ? '"' + cliPath + '"' : cliPath) + ')', 'read_file(' + storage + ')');
+    optionalWrites.push('write_file(' + storage + ')');
+  }
+  if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/i.test(host)) rules.push('read_url(' + host + ')');
+  return {
+    next: 'For Antigravity only, show these optional Permission Grants once. Let the user choose. Never edit grants. Command approval can cover unsandboxed runs. Storage contains credentials and executable code. Grant write only if needed, as it includes read. Host access includes subdomains. Other policies can still prompt.',
+    rules, optionalWrites,
+    ...(rules.length < 3 ? { note: 'Some targets need manual review. Do not broaden a rule or use wildcards.' } : {}),
+  };
+}
+
 export async function install(rootPath, rawInput, options = {}) {
   await runtime();
   const input = validateInput(rawInput), root = await canonicalRoot(rootPath);
@@ -1092,6 +1112,7 @@ export async function install(rootPath, rawInput, options = {}) {
     const result = { ...checked, changedFiles: changes.map(entry => entry.path), reusedCredential,
       cliPath, cliVersion: PACKAGE_VERSION, ...(isCliOnly(input.client) ? { cliArgs: contextArgs(manifest) } : {}) };
     if (!previousManifest) {
+      if (input.client === 'gemini') result.antigravityPermissions = antigravityPermissions(cliPath, input.mcpUrl);
       // This optional read must never turn a verified installation into a failed one.
       try {
         const { syncOffer } = await import('./initial-import.mjs');
