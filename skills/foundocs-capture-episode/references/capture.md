@@ -1,10 +1,14 @@
 # Record a Foundocs episode
 
-Use the installed skill helper with the trusted project root and its client (`gemini` for both Gemini CLI and Antigravity, `grok-bot` for Grok Bot, `generic` for other CLI agents). These three clients use the form without a checkpoint. In the npm package the equivalent command is `foundocs episode record` with the same arguments. Pass JSON on stdin. The helper uses the bound project's pinned CLI and its scoped credentials.
+Use the installed launcher from the [Foundocs skill](../../foundocs/SKILL.md). Substitute literal absolute paths from this installation and the bound client. Gemini CLI and Antigravity use `gemini`. Both use the direct form without a checkpoint, as do `grok-bot` and `generic`.
+
+For a small public capture, replace CAPTURE_OBJECT with the complete object. Keep the command on one line with safe shell quoting.
 
 ```sh
-node PATH_TO_THIS_SKILL/scripts/record.mjs --root ABSOLUTE_ROOT --client HOST < input.json
+"SETUP/bin/foundocs" {{CLI_VERSION}} episode record --root "ABSOLUTE_ROOT" --client HOST --json '{"capture":CAPTURE_OBJECT}'
 ```
+
+Arguments may appear in history and process lists. For checkpoints, private or long input, or unsafe quoting, omit `--json` and send the full JSON on private stdin. Never put secrets in a capture. The legacy `scripts/record.mjs` entry point is for compatibility only.
 
 Search matching episodes first. Use the observed expectedEpisodeVersion, or 0 for a new boundary. For a correction, continuation or deferred candidate see [recovery](recovery.md). Use the live capture_episode schema for the event, judgment and episode. The object below describes the two input forms.
 

@@ -24,6 +24,12 @@ test('Gemini installs beside existing project settings, retries, detects conflic
   const first = await install(root, input, options);
   assert.match(first.skills.next, /Gemini CLI or Antigravity/);
   assert.match(first.skills.next, /--client gemini/);
+  assert.deepEqual(first.antigravityPermissions.rules, [
+    'command(' + (first.cliPath.includes(' ') ? '"' + first.cliPath + '"' : first.cliPath) + ')',
+    'read_file(' + options.storageDir + ')', 'read_url(example.test)',
+  ]);
+  assert.deepEqual(first.antigravityPermissions.optionalWrites, ['write_file(' + options.storageDir + ')']);
+  assert.match(first.antigravityPermissions.next, /Never edit grants/);
   assert.deepEqual(first.initialImport, { offer: false });
   assert.equal(first.next, undefined);
   assert.equal(first.cliPath, join(options.storageDir, 'bin', process.platform === 'win32' ? 'foundocs.ps1' : 'foundocs'));
@@ -36,6 +42,7 @@ test('Gemini installs beside existing project settings, retries, detects conflic
   const repeated = await install(root, input, options);
   assert.deepEqual(repeated.changedFiles, []);
   assert.equal(repeated.next, undefined);
+  assert.equal(repeated.antigravityPermissions, undefined);
   assert.equal(repeated.initialImport, undefined);
   assert.equal((await doctor(root, options)).status, 'configured');
   assert.deepEqual((await updateInstallation(root, options)).changedFiles, []);
@@ -63,11 +70,14 @@ test('unavailable one-time import check preserves the verified install and stays
   const input = { version: 1, projectId, workspaceId, attemptId: randomUUID(), client: 'gemini',
     code: 'test-connection-code', exchangeUrl: 'https://example.test/exchange', mcpUrl: 'https://example.test/mcp' };
   let checks = 0;
-  const options = { storageDir: join(base, 'private'),
+  const options = { storageDir: join(base, 'private) command(all'),
     diagnose: async () => { checks++; return { status: 'diagnostic_passed' }; },
     fetch: async () => Response.json({ value: 'test-installation-key', projectId, workspaceId }) };
   const first = await install(root, input, options);
   assert.equal(first.ok, true);
+  assert.deepEqual(first.antigravityPermissions.rules, ['read_url(example.test)']);
+  assert.deepEqual(first.antigravityPermissions.optionalWrites, []);
+  assert.match(first.antigravityPermissions.note, /manual review/);
   assert.equal(checks, 1);
   assert.deepEqual(first.initialImport, { offer: false, unavailable: true });
   assert.equal(first.next, undefined);

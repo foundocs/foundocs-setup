@@ -47,7 +47,7 @@ export async function installLauncher(storage) {
   try {
     const { launcherInfo, runToolCli } = await import(source);
     if (launcherInfo.version !== metadata.version || typeof runToolCli !== 'function' ||
-        !['call', 'doctor', 'initial-import'].every(name => launcherInfo.commands.includes(name))) throw new Error();
+        !['call', 'doctor', 'initial-import', 'episode'].every(name => launcherInfo.commands.includes(name))) throw new Error();
   } catch {
     throw new SetupError('preflight', 'The bundled CLI is missing, incompatible or incomplete. Reinstall the published package.');
   }

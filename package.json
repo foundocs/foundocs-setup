@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.9",
+  "version": "0.7.10",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Project setup includes diagnostics and the initial sync offer. Run doctor and initial-import from the pinned launcher without npx."
+    "summary": "Record episodes from the pinned launcher using private stdin or --json for public input. Gemini setup includes optional Antigravity permission examples."
   },
   "type": "module",
   "bin": {
