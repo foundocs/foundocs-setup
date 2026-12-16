@@ -9,6 +9,8 @@ test('installed entry covers normal rules without the exception guide', () => {
     const base = clientSkillRoots[client] + '/skills/foundocs/';
     const entry = assets.get(base + 'SKILL.md');
     assert.match(entry, /\d+\.\d+\.\d+ context --root ROOT --client HOST --compact/);
+    assert.doesNotMatch(entry, /\$HOME|\$\{FOUNDOCS_SETUP_HOME/);
+    assert.match(entry, /cliPath/);
     assert.match(entry, /get_rules_index.*rootRules.*get_docs.*cursors.*null descriptions/);
     assert.match(entry, /report_retrieval_evaluations.*taskId.*retrievalId.*requestId/);
     assert.match(entry, /explicit user request/);
@@ -63,5 +65,7 @@ test('only the exact top-level boolean activates experiments', () => {
     const entry = stable.find(asset => asset.name.endsWith('/foundocs/SKILL.md')).content;
     assert.doesNotMatch(entry, /--compact|--brief|--known-rules/);
     assert.match(entry, /get_project_context/);
+    assert.doesNotMatch(entry, /\$HOME|\$\{FOUNDOCS_SETUP_HOME/);
+    assert.match(entry, /cliPath/);
   }
 });

@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Experimental search adds nearby text to brief citations on supported servers and guides partial reads. Standard search stays unchanged."
+    "summary": "Project setup includes diagnostics and the initial sync offer. Run doctor and initial-import from the pinned launcher without npx."
   },
   "type": "module",
   "bin": {

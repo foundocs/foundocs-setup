@@ -3,7 +3,8 @@ import { experimentalSearch, isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { canonicalRoot, experimentalMode, loadInstallation, SetupError, textFile, parseJson } from './setup.mjs';
+import metadata from '../package.json' with { type: 'json' };
+import { canonicalRoot, doctor, experimentalMode, loadInstallation, SetupError, textFile, parseJson } from './setup.mjs';
 import { resolveRuntime } from './runtime.mjs';
 import { openToolSession } from './bridge.mjs';
 import { globalToolOptions } from './global.mjs';
@@ -172,8 +173,21 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   } finally { await client.close(); }
 }
 
+export const launcherInfo = { version: metadata.version, commands: ['context', 'tools', 'call', 'experimental', 'doctor', 'initial-import'] };
+
 export async function runToolCli(operation, args, storage) {
   try {
+    if (operation === 'doctor') {
+      if (args.length !== 2 || args[0] !== '--root') throw new SetupError('input', 'Use doctor --root ABSOLUTE_PATH.');
+      const result = await doctor(args[1], { storageDir: storage });
+      process.stdout.write(JSON.stringify(result) + '\n');
+      return;
+    }
+    if (operation === 'initial-import') {
+      const { initialImport } = await import('./initial-import.mjs');
+      await initialImport(args, storage);
+      return;
+    }
     const value = await projectTools(operation, args, storage, true);
     const text = operation === 'context' && value.rendered !== undefined ? value.rendered : JSON.stringify(value);
     process.stdout.write(text + '\n');
