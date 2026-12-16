@@ -30,15 +30,12 @@ try {
     const { globalCommand } = await import('./global.mjs');
     const result = await globalCommand(command, args);
     if (result) process.stdout.write(JSON.stringify(result, null, 2) + '\n');
-  } else if (['tools', 'call', 'context', 'experimental'].includes(command)) {
+  } else if (['tools', 'call', 'context', 'experimental', 'initial-import'].includes(command)) {
     const { runToolCli } = await import('./project-tools.mjs');
     await runToolCli(command, args);
   } else if (command === 'episode' && args[0] === 'record') {
     const { runRecord } = await import('../skills/foundocs-capture-episode/scripts/record.mjs');
     await runRecord(args.slice(1), process.argv[1]);
-  } else if (command === 'initial-import') {
-    const { initialImport } = await import('./initial-import.mjs');
-    await initialImport(args);
   } else if (command === 'dream-sessions') {
     if (args.length !== 3 || !['scan', 'batch', 'submit', 'defer', 'page', 'ack'].includes(args[0]) || args[1] !== '--root') throw new SetupError('input', 'Use dream-sessions scan|batch|submit|defer|page|ack --root ABSOLUTE_PATH with the configured projectId on stdin.');
     let input = '';

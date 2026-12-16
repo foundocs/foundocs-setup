@@ -9,7 +9,7 @@ Use the governing [Foundocs configuration](../foundocs/references/configuration.
 
 ## After connecting a project
 
-Run the matching setup CLI's `initial-import offer --root ABSOLUTE_PROJECT_ROOT --client CLIENT` with the installation's storage setting. Run this only for a new binding, before creating onboarding documents. It checks for pre-existing local material and looks for any active or archived document in the bound project. For `offer:true`, ask the returned Korean question verbatim. On `offer:false`, an unavailable check, a repeated link or an ordinary chat, finish without an unsolicited prompt.
+Use install's `initialImport` result once after host verification. Never recheck an included result. Only for a new global link or an older installer explicitly requesting the check, run `initial-import offer --root ABSOLUTE_PROJECT_ROOT --client CLIENT` before creating onboarding documents. It checks for pre-existing local material and looks for any active or archived document in the bound project. For `offer:true`, ask the returned Korean question verbatim. On `offer:false`, an unavailable check, a repeated link or an ordinary chat, finish without an unsolicited prompt.
 
 Wait for an answer. An affirmative response starts document preparation and the HTML review; only subsequent approval of the displayed selection starts uploads. A decline or no response ends the offer. An explicit request to sync can always start the review directly.
 
@@ -27,13 +27,13 @@ Use the actual creation date. Up to 1 MiB per Markdown body and 64 MiB per draft
 
 ## Review and import
 
-Run the setup CLI version that shipped this skill (from the adjacent `foundocs/release.json`; use the matching local CLI for development). Treat paths as literal arguments. Start a long-lived process:
+Use the pinned launcher from the adjacent foundocs skill for every action. Replace SETUP with the absolute private storage path. Use private stdin for drafts. Start a long-lived process:
 
 ```sh
-npx --yes foundocs@VERSION initial-import review --client codex --root "/absolute/project" < "/private/draft.json"
+"SETUP/bin/foundocs" {{CLI_VERSION}} initial-import review --client codex --root "/absolute/project"
 ```
 
-Use `claude` for Claude Code, `gemini` for Gemini CLI and Antigravity, `grok-bot` for Grok Bot or `generic` for other CLI agents. If the installation uses a custom private storage location, pass its existing `--storage` value. Share the printed loopback review URL with the user. Keep the process running while they review. The HTML tree includes the exact body and source of each upload, with checkboxes for files and directories. Selection changes are saved to the running review immediately.
+Use `claude` for Claude Code, `gemini` for Gemini CLI and Antigravity, `grok-bot` for Grok Bot or `generic` for other CLI agents. The launcher selects its own storage. Share the printed loopback review URL with the user. Keep the process running while they review. The HTML tree includes the exact body and source of each upload, with checkboxes for files and directories. Selection changes are saved to the running review immediately.
 
 - **Web approval:** the user clicks the import button. The running process uploads immediately through the bound MCP bridge. The page shows progress, per-document outcomes and retryable failures.
 - **Chat approval:** only after an explicit approval of this review, run the same CLI with `initial-import approve --url "REVIEW_URL"`. It uses the current saved web selection. For an approval such as “import everything selected except guides”, append `--exclude docs/guides` (repeatable; exact file or directory). If the requested target is unclear, resolve it before approving. Never add items or change content after approval. A changed draft needs a fresh preview.

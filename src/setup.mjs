@@ -12,7 +12,7 @@ import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { readCredential, windowsPrivateAcl } from './auth.mjs';
 import { legacy, legacyInstructions } from './legacy-compat.mjs';
-import { clientSkillRoots, isClient, isCliOnly, isNeutralClient, knowledgePolicy, skillAssets, experimentalSearch } from './skill-assets.mjs';
+import { assetText, clientSkillRoots, isClient, isCliOnly, isNeutralClient, knowledgePolicy, skillAssets, experimentalSearch } from './skill-assets.mjs';
 import { newer } from '../skills/foundocs/scripts/check-update.mjs';
 import { episodeDiagnostics } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
 
@@ -117,7 +117,7 @@ async function projectGuide(root, client) {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  const after = await readFile(new URL('../templates/FOUNDOCS.md', import.meta.url), 'utf8');
+  const after = assetText('templates/FOUNDOCS.md');
   return [{ path, before: null, after, mode: 0o644 }];
 }
 
@@ -1087,10 +1087,19 @@ export async function install(rootPath, rawInput, options = {}) {
       if (error instanceof SetupError) fail('configuration', `${error.message} The installation key is saved; rerun with the same input, or run rollback to undo unchanged setup edits.`, { ...error.details, attemptId: saved.attemptId });
       fail('configuration', 'Configuration write failed. The credential was saved; rerun install with the same input, or run rollback to undo unchanged setup edits.', { attemptId: saved.attemptId });
     }
-    const diagnostic = await (options.diagnose ?? diagnose)(manifest, credentialPath, options);
-    return { ok: true, status: 'configured', root, client, changedFiles: changes.map((entry) => entry.path), reusedCredential, diagnostic,
-      ...(isNeutralClient(input.client) ? { cliPath, cliVersion: PACKAGE_VERSION, cliArgs: contextArgs(manifest) } : {}),
-      skills: skillsInstalled(manifest.client), ...(previousManifest ? {} : { next: 'After verifying this new connection, follow the foundocs-initial-import skill and run its read-only initial-import offer check. Ask the returned question only when offer is true. If the user already requested a sync, prepare the review directly.' }) };
+    // Reuse the preflight client probe and perform the same checks as standalone doctor once.
+    const checked = await doctor(root, { ...options, probeClient: async () => client });
+    const result = { ...checked, changedFiles: changes.map(entry => entry.path), reusedCredential,
+      cliPath, cliVersion: PACKAGE_VERSION, ...(isCliOnly(input.client) ? { cliArgs: contextArgs(manifest) } : {}) };
+    if (!previousManifest) {
+      // This optional read must never turn a verified installation into a failed one.
+      try {
+        const { syncOffer } = await import('./initial-import.mjs');
+        result.initialImport = await syncOffer(root, { project_id: manifest.projectId }, manifest.client, base);
+      } catch { result.initialImport = { offer: false, unavailable: true }; }
+      if (result.initialImport.offer) result.next = 'After host verification, follow foundocs-initial-import using initialImport. Ask its question once unless sync was requested. Review before upload.';
+    }
+    return result;
   });
 }
 

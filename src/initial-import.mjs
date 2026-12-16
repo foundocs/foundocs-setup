@@ -1,4 +1,4 @@
-import { isClient } from './skill-assets.mjs';
+import { assetText, isClient } from './skill-assets.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { lstat, opendir, readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -81,7 +81,7 @@ async function existingProject(root) {
   const git = await lstat(join(root, '.git')).catch(() => null);
   if (git) {
     const { stdout } = await promisify(execFile)('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-      { cwd: root, maxBuffer: 32 * 1024 * 1024 });
+      { cwd: root, timeout: 5000, maxBuffer: 32 * 1024 * 1024 });
     for (const path of stdout.split('\0')) {
       if (!path || !projectFile(path)) continue;
       const info = await lstat(join(root, path)).catch(() => null);
@@ -102,7 +102,7 @@ async function existingProject(root) {
   return visit(root, '');
 }
 
-async function syncOffer(root, binding, clientName, storage) {
+export async function syncOffer(root, binding, clientName, storage) {
   if (!uuid.test(binding.project_id) || !await existingProject(root)) return { offer: false };
   const client = await connectProjectClient(root, binding, clientName, storage);
   try {
@@ -122,7 +122,7 @@ async function syncOffer(root, binding, clientName, storage) {
 
 export async function openReview({ draft, binding, writer }) {
   const rows = candidateRows(draft, binding);
-  const page = await readFile(new URL('../templates/initial-import.html', import.meta.url));
+  const page = assetText('templates/initial-import.html');
   let revision = 1, phase = 'review', origin;
   const prefix = '/' + randomBytes(24).toString('hex') + '/';
   const snapshot = () => ({ projectId: binding.project_id, revision, phase,
@@ -208,15 +208,16 @@ export async function openReview({ draft, binding, writer }) {
   return { url: origin + prefix, server };
 }
 
-export async function initialImport([action, ...args]) {
+export async function initialImport([action, ...args], defaultStorage) {
   const { values } = parseArgs({ args, options: { root: { type: 'string' }, client: { type: 'string' }, storage: { type: 'string' }, url: { type: 'string' }, exclude: { type: 'string', multiple: true } } });
   if (action === 'review' || action === 'offer') {
     if (!isAbsolute(values.root ?? '') || !isClient(values.client)) fail('Supply --root ABSOLUTE_PATH and --client codex, claude, gemini, grok-bot or generic.');
     const root = await realpath(values.root);
+    const storage = values.storage ?? defaultStorage;
     const readBinding = async () => JSON.parse(await readFile(join(root, 'foundocs.json'), 'utf8'));
     const binding = await readBinding();
     if (action === 'offer') {
-      const result = await syncOffer(root, binding, values.client, values.storage);
+      const result = await syncOffer(root, binding, values.client, storage);
       process.stdout.write(JSON.stringify(result) + '\n');
       return;
     }
@@ -224,7 +225,7 @@ export async function initialImport([action, ...args]) {
     const review = await openReview({ draft, binding, writer: async () => {
       const current = await readBinding();
       if (current.project_id !== binding.project_id || current.workspace_id !== binding.workspace_id) fail('Project binding changed.');
-      return connectWriter(root, binding, values.client, values.storage);
+      return connectWriter(root, binding, values.client, storage);
     } });
     process.stdout.write(JSON.stringify({ reviewUrl: review.url, count: draft.items.length }) + '\n');
     return;

@@ -5,14 +5,14 @@ description: Bound Foundocs project questions, rules, documents, recall, experim
 
 # Foundocs
 
-Read FOUNDOCS.md at the governing ROOT. HOST is codex, claude, gemini (Gemini CLI and Antigravity), grok-bot, or generic. The last two read .foundocs/skills/ directly. Use the pinned CLI. For custom or legacy storage use its bin/foundocs. PowerShell uses `&` with bin/foundocs.ps1.
+Read FOUNDOCS.md at the governing ROOT. HOST is codex, claude, gemini (Gemini CLI and Antigravity), grok-bot, or generic. The last two read .foundocs/skills/ directly. Use cliPath from install or resolve SETUP (custom/legacy or ~/.local/share/foundocs/setup). Quote literal absolute paths. One command, no variables, pipes, redirects or chains. PowerShell: `&` and bin/foundocs.ps1.
 
 For direct experimental mode 켜줘 / 꺼줘 requests (ignore quotes), run the launcher with `{{CLI_VERSION}} experimental on|off --root ROOT`. To check, use `status`.
 
 For project questions:
 
 ```sh
-"${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs" {{CLI_VERSION}} context --root ROOT --client HOST "QUESTION"
+"SETUP/bin/foundocs" {{CLI_VERSION}} context --root ROOT --client HOST "QUESTION"
 ```
 
 On first use add `--session-id UUID` (host ID or one fresh UUID per chat). For offers follow [updates](references/updates.md). Answer from sufficient passages, cite their paths and versions or lines, and mention the concrete Foundocs finding. For delivered retrievals, submit known outcomes with report_retrieval_evaluations under the returned taskId (retrievalId, fresh requestId, verdict and reason per item). Use [lookup](references/lookup.md) for weak results, exact paths or feedback recovery.
@@ -20,7 +20,7 @@ On first use add `--session-id UUID` (host ID or one fresh UUID per chat). For o
 Use PROJECT_ID from foundocs.json. Update notices go to stderr.
 
 ```sh
-"${FOUNDOCS_SETUP_HOME:-$HOME/.local/share/foundocs/setup}/bin/foundocs" {{CLI_VERSION}} call --root ROOT --client HOST --name get_project_context --session-id UUID --json '{"project_id":"PROJECT_ID","view":"index-v2"}'
+"SETUP/bin/foundocs" {{CLI_VERSION}} call --root ROOT --client HOST --name get_project_context --session-id UUID --json '{"project_id":"PROJECT_ID","view":"index-v2"}'
 ```
 
 For `search_docs` preview, use `{"project_id":"PROJECT_ID","query":"TERM","view":"preview"}`. For an explicit `check_session_update`, use `{"project_id":"PROJECT_ID","sessionId":"UUID"}`. Send large or sensitive JSON on stdin. Inspect schemas with `tools --root ROOT --client HOST --name TOOL`. Read only the matching guide:

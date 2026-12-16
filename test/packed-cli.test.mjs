@@ -89,7 +89,7 @@ globalThis.fetch = async (url, options) => {
   const requests = [];
   const issuedKeys = new Set(), authenticatedKeys = new Set();
   const serverErrors = [];
-  let advertiseRanking = false;
+  let advertiseRanking = false, checkOffers = false, searches = 0;
   const server = createServer(async (request, response) => {
     try {
       if (request.url === '/api/setup/workspaces/' + workspaceId + '/projects') {
@@ -120,6 +120,16 @@ globalThis.fetch = async (url, options) => {
       if (data.method.startsWith('notifications/')) { response.writeHead(202).end(); return; }
       let result;
       if (data.method === 'initialize') result = { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'packed-cli-fixture', version: '1' } };
+      else if (checkOffers && data.method === 'tools/list') result = { tools: [
+        { name: 'get_project_context', inputSchema: { type: 'object' } },
+        { name: 'search_docs', inputSchema: { type: 'object', properties: { scope: {}, view: {}, memoryStatus: {} } } },
+      ] };
+      else if (checkOffers && data.method === 'tools/call' && data.params.name === 'search_docs') {
+        searches++;
+        assert.deepEqual(data.params.arguments, { project_id: projectId, scope: 'project', view: 'preview', memoryStatus: 'all', limit: 1 });
+        const structuredContent = { ok: true, data: { items: [], nextCursor: null } };
+        result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
+      }
       else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({ name, ...(advertiseRanking && name === 'explore_docs' && { description: 'evidence --ranked' }), inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] } })) };
       else if (data.method === 'tools/call') {
         assert.equal(data.params.arguments.project_id, projectId);
@@ -425,7 +435,39 @@ globalThis.fetch = async (url, options) => {
     assert.equal((await command(cli, root, offline, 'rollback')).result.status, 'rolled_back');
     assert.equal((await command(cli, root, env, 'install', { ...input, client })).result.reusedCredential, true);
   }
-  assert.equal(requests.filter(method => method === 'exchange').length, 6);
+  {
+    checkOffers = true;
+    const root = join(base, "Gemini project's 폴더"), storage = join(base, 'private setup #1');
+    await mkdir(root);
+    await writeFile(join(root, 'README.md'), 'Existing project');
+    const env = { ...process.env, FOUNDOCS_SETUP_HOME: storage };
+    const input = { version: 1, projectId, workspaceId, attemptId, code, exchangeUrl: endpoint + '/exchange', mcpUrl: endpoint + '/mcp' };
+    const install = () => command(cli, root, env, 'install', input, ['--client', 'gemini']);
+    const { status, result } = await install();
+    assert.equal(status, 0, result.message);
+    assert.equal(result.initialImport.offer, true);
+    assert.equal(result.diagnostic.hostVerification, 'required');
+    assert.equal(result.skills.status, 'installed');
+    assert.equal((await install()).result.initialImport, undefined);
+    assert.equal(searches, 1);
+    const isolated = { cwd: root, env: { PATH: '', npm_config_cache: join(base, 'empty-cache') } };
+    const launch = async args => JSON.parse((await exec(result.cliPath, args, isolated)).stdout);
+    assert.equal((await launch(result.cliArgs)).data.project.id, projectId);
+    const check = await launch([packageVersion, 'doctor', '--root', root]);
+    for (const field of ['skills', 'diagnostic', 'episodes']) assert.deepEqual(check[field], result[field]);
+    assert.equal(searches, 1);
+    assert.deepEqual(await launch([packageVersion, 'initial-import', 'offer', '--root', root, '--client', 'gemini']), result.initialImport);
+    assert.equal(searches, 2);
+    const oldPin = join(storage, 'cli', '0.7.8');
+    await cp(join(storage, 'cli', packageVersion + '.node'), oldPin + '.node');
+    await writeFile(oldPin + '.mjs', 'export function runToolCli(operation) { console.log(JSON.stringify(operation)); }');
+    assert.equal(await launch(['0.7.8', 'call']), 'call');
+    await assert.rejects(launch(['0.7.8', 'doctor']), /context\|tools\|call\|experimental/);
+    await assert.rejects(launch([packageVersion, 'rollback']), /Use foundocs VERSION/);
+    await writeFile(join(root, '.agents/skills/foundocs/SKILL.md'), 'edited');
+    await assert.rejects(launch([packageVersion, 'doctor', '--root', root]), error => JSON.parse(error.stderr).skills.status === 'conflict');
+  }
+  assert.equal(requests.filter(method => method === 'exchange').length, 7);
   assert.deepEqual(serverErrors, []);
   t.diagnostic(`Packed ${packed.name}@${packed.version}; actual CLI and HTTP MCP passed for host and neutral clients. Dependencies resolved from local node_modules; host capability probes substituted.`);
 });

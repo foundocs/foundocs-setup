@@ -43,7 +43,15 @@ export async function installLauncher(storage) {
   if (before !== null && before !== script) {
     throw new SetupError('preflight', 'A different launcher exists. Preserve and reconcile it before retrying.', { path });
   }
-  const bundle = await readFile(new URL('../dist/project-tools.mjs', import.meta.url));
+  const source = new URL('../dist/project-tools.mjs', import.meta.url);
+  try {
+    const { launcherInfo, runToolCli } = await import(source);
+    if (launcherInfo.version !== metadata.version || typeof runToolCli !== 'function' ||
+        !['call', 'doctor', 'initial-import'].every(name => launcherInfo.commands.includes(name))) throw new Error();
+  } catch {
+    throw new SetupError('preflight', 'The bundled CLI is missing, incompatible or incomplete. Reinstall the published package.');
+  }
+  const bundle = await readFile(source);
   await atomicWrite(join(runtimes, metadata.version + '.mjs'), bundle);
   await atomicWrite(join(runtimes, metadata.version + '.node'), process.execPath + '\n');
   await atomicWrite(join(runtimes, 'entry.mjs'), await readFile(new URL('./launcher-entry.mjs', import.meta.url)));

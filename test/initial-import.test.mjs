@@ -11,6 +11,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import test from 'node:test';
+import { installLauncher } from '../src/launcher.mjs';
+import metadata from '../package.json' with { type: 'json' };
 import { openReview } from '../src/initial-import.mjs';
 
 const projectId = randomUUID(), binding = { project_id: projectId };
@@ -123,7 +125,11 @@ test('review CLI uploads through the actual workspace bridge only after web appr
   await writeFile(join(root, '.gitignore'), 'src/\n');
   assert.deepEqual(await offer(), { offer: false });
   assert.equal(searches, 2);
-  const child = spawn(process.execPath, [cli, 'initial-import', 'review', '--client', 'codex', '--root', root, '--storage', base], { stdio: ['pipe','pipe','inherit'] });
+  const launcher = await installLauncher(base);
+  const args = [metadata.version, 'initial-import', 'review', '--client', 'codex', '--root', root];
+  const child = process.platform === 'win32'
+    ? spawn('powershell.exe', ['-NoProfile', '-File', launcher, ...args], { stdio: ['pipe','pipe','inherit'] })
+    : spawn(launcher, args, { env: { PATH: '' }, stdio: ['pipe','pipe','inherit'] });
   t.after(() => child.kill());
   const lines = createInterface({ input: child.stdout });
   const ready = Promise.race([once(lines,'line'), once(child,'exit').then(() => { throw new Error('Review closed'); })]);

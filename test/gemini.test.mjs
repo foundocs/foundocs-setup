@@ -24,7 +24,11 @@ test('Gemini installs beside existing project settings, retries, detects conflic
   const first = await install(root, input, options);
   assert.match(first.skills.next, /Gemini CLI or Antigravity/);
   assert.match(first.skills.next, /--client gemini/);
-  assert.match(first.next, /initial-import offer/);
+  assert.deepEqual(first.initialImport, { offer: false });
+  assert.equal(first.next, undefined);
+  assert.equal(first.cliPath, join(options.storageDir, 'bin', process.platform === 'win32' ? 'foundocs.ps1' : 'foundocs'));
+  assert.deepEqual(first.cliArgs, [first.cliVersion, 'call', '--root', root, '--client', 'gemini',
+    '--name', 'get_project_context', '--json', JSON.stringify({ project_id: projectId })]);
   const installed = await readFile(path, 'utf8');
   assert.equal(installed, original);
   assert.match(await readFile(join(root, 'GEMINI.md'), 'utf8'), /^Existing instructions[\s\S]+@\.\/AGENTS\.md/);
@@ -32,10 +36,13 @@ test('Gemini installs beside existing project settings, retries, detects conflic
   const repeated = await install(root, input, options);
   assert.deepEqual(repeated.changedFiles, []);
   assert.equal(repeated.next, undefined);
+  assert.equal(repeated.initialImport, undefined);
   assert.equal((await doctor(root, options)).status, 'configured');
   assert.deepEqual((await updateInstallation(root, options)).changedFiles, []);
   const skill = join(root, '.agents/skills/foundocs/SKILL.md');
   const managed = await readFile(skill, 'utf8');
+  assert.doesNotMatch(managed, /\$HOME|\$\{FOUNDOCS_SETUP_HOME/);
+  assert.ok(!managed.includes(base));
   await writeFile(skill, 'User changes');
   await assert.rejects(install(root, input, options), { stage: 'preflight' });
   assert.equal(exchanges, 1);
@@ -43,4 +50,28 @@ test('Gemini installs beside existing project settings, retries, detects conflic
   await rollback(root, options);
   assert.equal(await readFile(path, 'utf8'), original);
   assert.equal(await readFile(join(root, 'GEMINI.md'), 'utf8'), 'Existing instructions\n');
+});
+
+test('unavailable one-time import check preserves the verified install and stays silent on retry', async t => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'foundocs-offer-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const root = join(base, 'project');
+  await mkdir(root);
+  // Simulate a checkout whose Git metadata is unavailable during the optional file scan.
+  await writeFile(join(root, '.git'), 'gitdir: missing-directory');
+  const projectId = randomUUID(), workspaceId = randomUUID();
+  const input = { version: 1, projectId, workspaceId, attemptId: randomUUID(), client: 'gemini',
+    code: 'test-connection-code', exchangeUrl: 'https://example.test/exchange', mcpUrl: 'https://example.test/mcp' };
+  let checks = 0;
+  const options = { storageDir: join(base, 'private'),
+    diagnose: async () => { checks++; return { status: 'diagnostic_passed' }; },
+    fetch: async () => Response.json({ value: 'test-installation-key', projectId, workspaceId }) };
+  const first = await install(root, input, options);
+  assert.equal(first.ok, true);
+  assert.equal(checks, 1);
+  assert.deepEqual(first.initialImport, { offer: false, unavailable: true });
+  assert.equal(first.next, undefined);
+  const retry = await install(root, input, options);
+  assert.equal(retry.reusedCredential, true);
+  assert.equal(retry.initialImport, undefined);
 });
