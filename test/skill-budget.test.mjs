@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
-import { clientSkillRoots, skillAssets, experimentalSearch } from '../src/skill-assets.mjs';
+import { clientSkillRoots, knowledgePolicy, skillAssets, experimentalSearch } from '../src/skill-assets.mjs';
 
 test('installed entry covers normal rules without the exception guide', () => {
   for (const client of Object.keys(clientSkillRoots)) {
@@ -67,5 +67,23 @@ test('only the exact top-level boolean activates experiments', () => {
     assert.match(entry, /get_project_context/);
     assert.doesNotMatch(entry, /\$HOME|\$\{FOUNDOCS_SETUP_HOME/);
     assert.match(entry, /cliPath/);
+  }
+});
+
+function checkPolicy(text, name) {
+  const rule = text.replaceAll('`', '').replace(/\s+/g, ' ');
+  assert.match(rule, /recordingPolicy.*?dreamingPolicy.*?get_rules_index, get_project_context,? or dream_memory override static (?:recording rules in skills and AGENTS\.md|skill and AGENTS\.md recording rules)/, name);
+  assert.match(rule, /episodes\.enabled=false in foundocs\.json or FOUNDOCS_EPISODES=off always disables episodes/, name);
+}
+
+test('AGENTS.md and installed skills prioritize server policy and local episode opt-outs', () => {
+  checkPolicy(knowledgePolicy('codex'), 'AGENTS.md');
+  for (const preview of [false, true]) {
+    const assets = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
+    const paths = ['foundocs-capture-knowledge/SKILL.md', 'foundocs-capture-episode/SKILL.md', 'foundocs/references/dreaming.md'];
+    if (preview) paths.push('foundocs/SKILL.md');
+    for (const path of paths) {
+      checkPolicy(assets.get('.agents/skills/' + path), (preview ? 'experimental ' : 'standard ') + path);
+    }
   }
 });

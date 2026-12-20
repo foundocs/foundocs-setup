@@ -5,7 +5,9 @@ description: Record a closed project discussion, meaningful work delivery, stand
 
 # Capture an episode
 
-Use the user's language and current task context. Honor privacy requests and project sharing boundaries. Skip collection if foundocs.json disables episodes or FOUNDOCS_EPISODES is off.
+The recording level (`recordingPolicy`) and Dreaming settings (`dreamingPolicy`) returned by `get_rules_index`, `get_project_context`, or `dream_memory` override static recording rules in skills and `AGENTS.md`. `episodes.enabled=false` in `foundocs.json` or `FOUNDOCS_EPISODES=off` always disables episodes, even if the server allows them.
+
+Use the user's language and current task context. Honor privacy requests and project sharing boundaries.
 
 | What happened? | When to record |
 | --- | --- |

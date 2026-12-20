@@ -3,7 +3,9 @@ name: foundocs-capture-episode
 description: Record closed project discussions, deliveries, standalone decisions, discoveries and blockers. Honor explicit requests and opt-outs.
 ---
 
-Use current context and the user's language. Respect privacy and sharing limits. Skip when disabled by foundocs.json, FOUNDOCS_EPISODES or user opt-out, even on retry.
+Server recordingPolicy and dreamingPolicy from get_rules_index, get_project_context or dream_memory override static skill and AGENTS.md recording rules. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
+
+Use current context and the user's language. Respect privacy and sharing limits. Honor user opt-out, even on retry.
 
 - Discussion settled, paused, changed topic or entered implementation: summarize in 1–2 sentences including open questions.
 - Delivery, including handing a running local app to the user without a PR: group implementation, tests, PR and any requested release at final handoff.
