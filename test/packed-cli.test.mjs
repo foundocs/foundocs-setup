@@ -71,6 +71,12 @@ test('AC-26/28/29/30/31/33/38/42/43/44/45/46/48/49/50/51/52: packed CLI installs
   await symlink(extracted, join(modules, 'foundocs'), 'dir');
   const packageVersion = packed.version;
   const cli = join(extracted, 'src/cli.mjs');
+  const help = (await exec(process.execPath, [cli, '--help'])).stdout;
+  for (const action of ['archive', 'restore', 'delete']) {
+    const line = help.split('\n').find(line => line.startsWith('foundocs episode ' + action));
+    assert.match(line, /--id.*--json/);
+    if (action === 'delete') assert.match(line, /--yes/);
+  }
   const probes = join(base, 'probes'); await mkdir(probes);
   for (const client of ['codex', 'claude']) await writeFile(join(probes, client), probeScript, { mode: 0o755 });
   const blockNetwork = join(base, 'offline.mjs');
@@ -126,7 +132,14 @@ globalThis.fetch = async (url, options) => {
         const structuredContent = { ok: true, data: { disposition: 'created', candidate: { id: attemptId }, episode: { id: workspaceId, version: 1 } } };
         result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
       }
+      else if (checkOffers && data.method === 'tools/call' && data.params.name === 'archive_episodes') {
+        assert.equal(data.params.arguments.project_id, projectId);
+        const succeeded = data.params.arguments.episodeIds.map(id => ({ id, changed: true }));
+        const structuredContent = { ok: true, data: { succeeded, failed: [] } };
+        result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
+      }
       else if (checkOffers && data.method === 'tools/list') result = { tools: [
+        { name: 'archive_episodes', inputSchema: { type: 'object' } },
         { name: 'capture_episode', inputSchema: { type: 'object' } },
         { name: 'get_project_context', inputSchema: { type: 'object' } },
         { name: 'search_docs', inputSchema: { type: 'object', properties: { scope: {}, view: {}, memoryStatus: {} } } },
@@ -495,6 +508,8 @@ globalThis.fetch = async (url, options) => {
     await assert.rejects(launch([...record, '--json', json, '--json', json]));
     await assert.rejects(launch([packageVersion, 'episode', 'unknown']), /episode record/);
     assert.deepEqual(captures, Array(4).fill({ ...capture, project_id: projectId }));
+    const archived = await launch([packageVersion, 'episode', 'archive', ...args, '--json', JSON.stringify({ episodeIds: [workspaceId] })]);
+    assert.deepEqual(archived, { succeeded: [{ id: workspaceId, changed: true }], failed: [] });
     const oldPin = join(storage, 'cli', '0.7.8');
     await cp(join(storage, 'cli', packageVersion + '.node'), oldPin + '.node');
     await writeFile(oldPin + '.mjs', 'export function runToolCli(operation) { console.log(JSON.stringify(operation)); }');

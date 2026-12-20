@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import metadata from '../package.json' with { type: 'json' };
-import { canonicalRoot, doctor, experimentalMode, loadInstallation, SetupError, textFile, parseJson } from './setup.mjs';
+import { canonicalRoot, doctor, experimentalMode, loadInstallation, SetupError, textFile, parseJson, UUID } from './setup.mjs';
 import { resolveRuntime } from './runtime.mjs';
 import { openToolSession } from './bridge.mjs';
 import { globalToolOptions } from './global.mjs';
@@ -74,6 +74,25 @@ async function updateNotice(client, tools, projectId, sessionId) {
   } catch { /* Update checks are advisory. */ }
 }
 
+async function toolInput(input, optional = false) {
+  if (input === undefined && optional && process.stdin.isTTY) return {};
+  const limit = 16 * 1024 * 1024;
+  if (input === undefined) {
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of process.stdin) {
+      bytes += chunk.length;
+      if (bytes > limit) throw new SetupError('input', 'Tool input exceeds the size limit.');
+      chunks.push(chunk);
+    }
+    input = Buffer.concat(chunks).toString('utf8');
+    if (optional && !input.trim()) return {};
+  } else if (Buffer.byteLength(input) > limit) {
+    throw new SetupError('input', 'Tool input exceeds the size limit.');
+  }
+  return parseJson(input, 'tool input');
+}
+
 export async function projectTools(operation, argv, defaultStorage, renderBrief = false) {
   if (operation === 'experimental') {
     const { values, positionals } = parseArgs({
@@ -118,21 +137,7 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   let args;
   if (operation === 'call') {
     if (!values.name) throw new SetupError('input', 'Provide --name TOOL.');
-    let input = values.json;
-    const limit = 16 * 1024 * 1024;
-    if (input === undefined) {
-      const chunks = [];
-      let bytes = 0;
-      for await (const chunk of process.stdin) {
-        bytes += chunk.length;
-        if (bytes > limit) throw new SetupError('input', 'Tool input exceeds the size limit.');
-        chunks.push(chunk);
-      }
-      input = Buffer.concat(chunks).toString('utf8');
-    } else if (Buffer.byteLength(input) > limit) {
-      throw new SetupError('input', 'Tool input exceeds the size limit.');
-    }
-    args = parseJson(input, 'tool input');
+    args = await toolInput(values.json);
     if (args?.project_id !== binding.project_id) throw new SetupError('input', 'Tool input must match the project_id in foundocs.json.');
   }
   const client = await connectProjectClient(root, binding, values.client ?? 'gemini', values.storage ?? defaultStorage);
@@ -173,6 +178,41 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   } finally { await client.close(); }
 }
 
+async function episodeBatch(action, argv, storage) {
+  const text = { type: 'string' };
+  const { values } = parseArgs({ args: argv, options: {
+    root: text, client: text, storage: text, json: { ...text, multiple: true }, id: { ...text, multiple: true },
+    ...(action === 'delete' && { yes: { type: 'boolean' } }),
+  } });
+  if (!values.root || !isClient(values.client) || values.json?.length > 1) {
+    throw new SetupError('input', 'Supply --root ABSOLUTE_PATH, --client CLIENT and at most one --json object.');
+  }
+  const input = await toolInput(values.json?.[0], true);
+  const { episodeIds: ids = [], requestId = randomUUID() } = input;
+  if (!Array.isArray(ids)) throw new SetupError('input', 'episodeIds must be an array.');
+  const episodeIds = [...new Set([...(values.id ?? []), ...ids])];
+  if (episodeIds.length < 1 || episodeIds.length > 100 || episodeIds.some(id => typeof id !== 'string' || !id.trim())) {
+    throw new SetupError('input', 'Supply 1 to 100 unique non-empty episode IDs using --id or episodeIds.');
+  }
+  if (action === 'delete' && !values.yes) {
+    const count = episodeIds.length;
+    throw new SetupError('input', `Would permanently delete ${count} episode${count === 1 ? '' : 's'}. --yes is required.`);
+  }
+  if (typeof requestId !== 'string' || !UUID.test(requestId)) throw new SetupError('input', 'requestId must be a UUID.');
+  const project = await openProject(values.root, { client: values.client, storageDir: values.storage ?? storage });
+  try {
+    const result = await project.callTool(action + '_episodes', { project_id: input.project_id, episodeIds, requestId });
+    const body = resultBody(result);
+    if (result.isError || body?.ok === false) return body;
+    const batch = body?.ok === true ? body.data : body;
+    if (!Array.isArray(batch?.succeeded) || !Array.isArray(batch.failed)) {
+      throw new SetupError('episode', 'The server did not confirm the episode batch.');
+    }
+    if (batch.failed.length) process.exitCode = 1;
+    return batch;
+  } finally { await project.close(); }
+}
+
 async function submitEpisode({ root, client, storage }, payload) {
   const project = await openProject(root, { client, storageDir: storage });
   try {
@@ -193,7 +233,12 @@ export async function runToolCli(operation, args, storage) {
       return;
     }
     if (operation === 'episode') {
-      if (args[0] !== 'record') throw new SetupError('input', 'Use episode record --root ABSOLUTE_PATH --client CLIENT with private stdin or --json for public input.');
+      if (['archive', 'restore', 'delete'].includes(args[0])) {
+        const batch = await episodeBatch(args[0], args.slice(1), storage);
+        process.stdout.write(JSON.stringify(batch) + '\n');
+        return;
+      }
+      if (args[0] !== 'record') throw new SetupError('input', 'Use episode record|archive|restore|delete --root ABSOLUTE_PATH --client CLIENT.');
       const { runRecord } = await import('../skills/foundocs-capture-episode/scripts/record.mjs');
       try { await runRecord(args.slice(1), { storage, submit: submitEpisode }); }
       catch (error) {
