@@ -129,7 +129,8 @@ test('AC-26: both clients install the same English skill and references with res
     assert.ok(guide.includes('evidence --terms /docs "TERM 1" "TERM 2"'));
     assert.match(guide, /older servers.*`rg` and `sed`/i);
     assert.ok(block.length < 1200, 'always-loaded bootstrap must stay compact');
-    assert.doesNotMatch(block, /view: "index"|shouldPrompt|dream_memory/);
+    assert.doesNotMatch(block, /view: "index"|shouldPrompt/);
+    assert.match(block, /recordingPolicy.*dreamingPolicy.*dream_memory override/);
     assert.match(block, /same turn/);
     assert.match(block, /docs\/knowledge\//);
     assert.match(block, /explicit user request/);
@@ -200,7 +201,8 @@ for (const client of ['codex', 'claude']) for (const historical of [false, true]
       ?? agents.split('<!-- steerdocs:setup:start -->')[1].split('<!-- steerdocs:setup:end -->')[0];
     assert.match(block, /explore_docs.*refine weak results/);
     assert.ok(block.length < 1200, 'always-loaded bootstrap must stay compact');
-    assert.doesNotMatch(block, /view: "index"|shouldPrompt|dream_memory/);
+    assert.doesNotMatch(block, /view: "index"|shouldPrompt/);
+    assert.match(block, /recordingPolicy.*dreamingPolicy.*dream_memory override/);
     assert.match(block, /same turn/);
     assert.match(block, /docs\/knowledge\//);
     assert.match(block, /explicit user request/);

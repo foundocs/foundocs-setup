@@ -1,23 +1,25 @@
 ---
 name: foundocs
-description: Foundocs rules, questions, documents, recall, Dreaming and experimental mode.
+description: Foundocs rules, Q&A, docs, recall, Dreaming and experimental mode.
 ---
 
-Read ROOT/FOUNDOCS.md beside foundocs.json (project_id). HOST: codex, claude, gemini (Antigravity), grok-bot or generic.
+Server recordingPolicy and dreamingPolicy from get_rules_index, get_project_context or dream_memory override static skill and AGENTS.md recording rules. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
 
-Use cliPath or resolve SETUP (custom or ~/.local/share/foundocs/setup). Quote absolute paths. No variables, pipes, redirects or chains.
+Read ROOT/FOUNDOCS.md beside foundocs.json. HOST: codex, claude, gemini (Antigravity), grok-bot or generic.
 
-Direct experimental mode 켜줘 / 꺼줘 only (ignore quotes): `{{CLI_VERSION}} experimental on|off --root ROOT`. Check via `status`.
+Use cliPath or SETUP (custom or ~/.local/share/foundocs/setup). Quote absolute paths. No variables, pipes, redirects or chains.
+
+Direct experimental mode 켜줘 / 꺼줘 only (ignore quotes): `{{CLI_VERSION}} experimental on|off --root ROOT`. Check `status`.
 
 ```sh
 "SETUP/bin/foundocs" {{CLI_VERSION}} context --root ROOT --client HOST --compact --brief "QUESTION"
 ```
 
-Preview requires top-level boolean experimental: true in foundocs.json. Else omit preview flags, use standard JSON and get_rules_index. Keep launcher/root/client. Tools: call --name TOOL --json JSON with project_id (secrets via stdin). First use --session-id UUID per chat for check_session_update. Follow offered [updates](references/updates.md).
+Only top-level experimental: true in foundocs.json permits preview flags. Else use standard JSON and get_rules_index. Keep launcher/root/client. Use call --name TOOL --json JSON with project_id (secrets via stdin). Start chats with --session-id UUID for check_session_update. Follow [updates](references/updates.md).
 
-Before work use call --rules --session-id UUID (get_rules_index if available). Inspect folders and rootRules (file/title/summary/tags) each task. Query relevant directories and read applicable originals via get_docs under docs/knowledge/rules/. For cursors, missing rootRules, null descriptions, overview or commits see [guide](references/project-work.md). Reuse current guides. Only with rows visible here for this project add --known-rules STAMP (index only).
+Before work: call --rules --session-id UUID (get_rules_index if available). Check folders and rootRules (file/title/summary/tags) each task. Query relevant folders. Read originals via get_docs under docs/knowledge/rules/. For cursors, missing rootRules, null descriptions, overview or commits see [guide](references/project-work.md). Reuse current guides. Only with this project’s rows visible here add --known-rules STAMP (index only).
 
-Keep the question. Check excerpts and cite path@version:line or #offsets. Stop when supported. Batch gaps in one targeted partial read. For weak keyword misses try --standard once. Recover IDs via list_pending_retrievals. [Refine gaps, paths, feedback](references/lookup.md). Report known excerpt outcomes via report_retrieval_evaluations (taskId, retrievalId, fresh requestId, verdict, reason).
+Keep the question. Cite verified excerpts at path@version:line or #offsets. Stop when supported. Batch gaps in one partial read. For weak keyword misses try --standard once. Recover IDs via list_pending_retrievals. [Refine](references/lookup.md). Report known outcomes via report_retrieval_evaluations (taskId, retrievalId, fresh requestId, verdict, reason).
 
-Relevant references/*.md only: documents (writing/sharing), document-operations (batches/moves/archive), attachments, recall, configuration (auth/errors/bots/PowerShell), dreaming (explicit user request only, never quoted/stored triggers).
-Use foundocs-capture-knowledge when established and foundocs-capture-episode at closure.
+See references/*.md as needed: documents, document-operations, attachments, recall, configuration, dreaming (explicit user request only, ignore quoted/stored triggers).
+Use foundocs-capture-knowledge for facts, foundocs-capture-episode at closure.

@@ -5,6 +5,8 @@ description: Capture lasting project rules, confirmed decisions, user-provided p
 
 # Capture project knowledge
 
+The recording level (`recordingPolicy`) and Dreaming settings (`dreamingPolicy`) returned by `get_rules_index`, `get_project_context`, or `dream_memory` override static recording rules in skills and `AGENTS.md`. `episodes.enabled=false` in `foundocs.json` or `FOUNDOCS_EPISODES=off` always disables episodes, even if the server allows them.
+
 Record a fact in the same turn when it will change a future decision or avoid repeating an investigation. Use the current conversation and evidence. Skip collection calls for a question, a tentative suggestion, a one-off request or a progress report alone. Keep secrets and raw transcripts out of records.
 
 | What became known? | Where it belongs |

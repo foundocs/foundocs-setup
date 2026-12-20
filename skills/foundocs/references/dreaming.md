@@ -2,6 +2,8 @@
 
 Prompt version: dreaming-v1. Read this only for an explicit Dreaming run. Verify dream_memory and get_dream are available before starting. If unavailable, report that limitation.
 
+The recording level (`recordingPolicy`) and Dreaming settings (`dreamingPolicy`) returned by `get_rules_index`, `get_project_context`, or `dream_memory` override static recording rules in skills and `AGENTS.md`. `episodes.enabled=false` in `foundocs.json` or `FOUNDOCS_EPISODES=off` always disables episodes, even if the server allows them.
+
 ## Recover missing project discussions before the document review
 
 An explicit new Dreaming request includes a local conversation review for the selected project. Resolve its exact binding and verify project access first. Read this project's `get_dream` history before the new run, following its cursor until the most recent `completed` run is identified or history is exhausted. Use that run's server-confirmed UTC `startedAt` as `initialSince`; using its finish time would skip messages written while that dream was running. Ignore partial, failed, cancelled or interrupted runs when selecting this boundary.

@@ -55,6 +55,19 @@ test('record: unbound payload, disabled project and an invalid checkpoint cannot
   assert.equal((await recordEpisode({ ...f, input: { capture: {} }, submit })).status, 'disabled');
 });
 
+test('record: FOUNDOCS_EPISODES=off disables submission even when the project enables episodes', async t => {
+  const f = await fixture(t);
+  const previous = process.env.FOUNDOCS_EPISODES;
+  t.after(() => {
+    if (previous === undefined) delete process.env.FOUNDOCS_EPISODES;
+    else process.env.FOUNDOCS_EPISODES = previous;
+  });
+  process.env.FOUNDOCS_EPISODES = 'off';
+  const input = { capture: { requestId: randomUUID() } };
+  const submit = () => assert.fail('unexpected write');
+  assert.equal((await recordEpisode({ ...f, input, submit })).status, 'disabled');
+});
+
 for (const client of ['codex', 'grok-bot', 'generic']) test(client + ' record: a hookless input keeps its event identity and reports a deferred disposition accurately', async t => {
   const f = await fixture(t);
   const capture = { requestId: randomUUID(), event: { ...event, sourceEventId: 'release:v1', occurredAt: new Date().toISOString() }, expectedEpisodeVersion: 0 };
