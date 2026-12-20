@@ -29,3 +29,9 @@ Use the pinned CLI with the actual HOST. Check that `tools --name bot_profile` i
 Send `project_id` with every `call --name bot_profile`. List first. Use action `create` with name and optional image (Claude, Codex, Gemini, Grok Bot, Duet, Dots, Muse, Pickle or Aveltar). Add useNow only on request. To use Dot in this environment send `{"action":"use","name":"Dot","project_id":"PROJECT_ID"}`. To resume personal attribution use action `clear`. Confirm defaultProfile in the result. The setting is private to the signed-in account, folder, project and client. Update or delete by exact ID only when requested.
 
 For a one-off attribution, pass `asBot` with the name or ID on that write, including capture_episode. Never change the default for a single operation. An unknown name must be resolved before retrying.
+
+Run `onboard --root ROOT --client HOST` in a terminal after setup. If you have no personal bots, setup creates one for the client. Choose your own name or a listed bot once. On a first interactive write without a saved choice, choose the client bot, select a personal bot or keep current attribution. Unattended runs skip prompts. Never infer consent from the client name.
+
+Subagents can specify separate profiles via `asBot` per write or their own client-scoped defaults. Agents sharing a client and folder should use `asBot` to avoid changing each other's default.
+
+For get_episode and search_episodes, `firstAuthorBot.name` identifies the version 1 bot, even after edits. `actor.name` names the latest authentication key. If `firstAuthorBot` is omitted, never assume the key name identifies a bot. Read `get_episode_revisions` for each revision's optional `bot`. Changing defaults leaves past records intact.

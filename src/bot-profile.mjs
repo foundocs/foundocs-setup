@@ -1,3 +1,4 @@
+import { createInterface } from 'node:readline/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, rename, unlink, writeFile, lstat } from 'node:fs/promises';
 import { isClient } from './skill-assets.mjs';
@@ -32,13 +33,6 @@ const inside = (parent, path) => {
 async function preference(root, key, value) {
   const dir = join(homedir(), '.config', 'foundocs', 'bots');
   const path = join(dir, key + '.json');
-  if (value === undefined) {
-    try {
-      const { id } = JSON.parse(await readFile(path, 'utf8'));
-      if (uuid.test(id)) return id;
-    } catch { /* A missing preference never blocks ordinary operations. */ }
-    return null;
-  }
   // Do not create any configuration in the checkout, including via symlinks.
   const canonical = await realpath(root);
   for (let parent = dir; ; parent = dirname(parent)) {
@@ -54,26 +48,49 @@ async function preference(root, key, value) {
       if ((await lstat(part)).isSymbolicLink()) throw Error('Private settings require a regular directory.');
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
+      if (value === undefined) return {};
       await mkdir(part, { mode: 0o700, recursive: true });
     }
     if (inside(canonical, await realpath(part))) throw Error('Private settings would be inside the project.');
   }
-  if (value === null) {
-    await unlink(path).catch(e => { if (e.code !== 'ENOENT') throw e; });
-    return null;
+  const file = await lstat(path).catch(e => { if (e.code !== 'ENOENT') throw e; });
+  if (file && !file.isFile()) throw Error('Private settings require a regular file.');
+  if (value === undefined) {
+    if (!file) return {};
+    const { id, mode, promptedAt } = JSON.parse(await readFile(path, 'utf8'));
+    return {
+      id: typeof id === 'string' && uuid.test(id) ? id : undefined,
+      mode: ['bot', 'human', 'keep'].includes(mode) ? mode : undefined,
+      promptedAt: typeof promptedAt === 'string' ? promptedAt : undefined,
+    };
   }
   const tmp = path + '.' + randomUUID();
-  await writeFile(tmp, JSON.stringify({ id: value }), { flag: 'wx', mode: 0o600 });
+  await writeFile(tmp, JSON.stringify(value), { flag: 'wx', mode: 0o600 });
   try { await rename(tmp, path); } finally { await unlink(tmp).catch(() => {}); }
-  return value;
+  return value.id;
 }
 
 export function supportsBots(scope, client) {
   return isClient(client) && /^[a-f0-9]{64}$/.test(scope);
 }
-export async function withBots(params, { root, client, scope, url, credential, projectId, send }) {
-  const args = params.arguments;
-  if (!args || args.project_id !== projectId || !root || !supportsBots(scope, client)) return send(params);
+const find = (list, id, name) => list.find(p => id ? p.id === id : typeof name === 'string' && p.name.toLowerCase() === name.trim().normalize('NFC').toLowerCase());
+
+export function interactive() {
+  return !!process.stdin.isTTY && !!process.stdout.isTTY && !['true', '1'].includes(process.env.CI);
+}
+
+async function question(message) {
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  const controller = new AbortController();
+  rl.once('close', () => controller.abort());
+  rl.once('SIGINT', () => controller.abort());
+  try { return (await rl.question(message, { signal: controller.signal })).trim(); }
+  finally { rl.close(); }
+}
+
+const defaults = { codex: 'Codex', claude: 'Claude', gemini: 'Gemini', 'grok-bot': 'Grok Bot', generic: 'Foundocs' };
+
+async function profilesFor({ root, client, scope, projectId, url, credential }) {
   const folder = await realpath(root).catch(() => root);
   const key = createHash('sha256').update(JSON.stringify([url.origin, scope, projectId, folder, client])).digest('hex');
   const manage = async (command) => {
@@ -83,14 +100,92 @@ export async function withBots(params, { root, client, scope, url, credential, p
       body: JSON.stringify(command),
     });
     if (!result.ok) throw Error('Profile request failed.');
-    return (await result.json()).profiles;
+    const { profiles } = await result.json();
+    if (!Array.isArray(profiles) || profiles.some(p => typeof p?.id !== 'string' || !uuid.test(p.id) || typeof p.name !== 'string')) {
+      throw Error('Invalid personal bot list.');
+    }
+    return profiles;
   };
+  const read = () => preference(root, key);
+  const save = (mode, id) => {
+    if (mode === 'bot' && !uuid.test(id)) throw Error('Invalid bot ID.');
+    return preference(root, key, { mode, id, promptedAt: new Date().toISOString() });
+  };
+  return { read, save, manage };
+}
+
+const displayName = profile => profile.name.replace(/\p{C}/gu, '');
+function selectedId(profiles, choice, first) {
+  const selected = profiles[choice - first];
+  if (!/^[1-9]\d*$/.test(choice) || !selected) throw Error('No bot selected.');
+  return selected.id;
+}
+
+// Serialize terminal access and recheck the scope after any earlier prompt.
+let pending = Promise.resolve();
+function promptOnce(store, client, setup) {
+  const operation = pending.then(async () => {
+    const state = await store.read();
+    if (state.id || state.mode || state.promptedAt) return state.id;
+    const name = defaults[client];
+    const list = () => store.manage({ action: 'list' });
+    const create = async () => {
+      const profiles = await store.manage({ action: 'create', name, image: photos.includes(name) ? name : randomUUID() });
+      const bot = find(profiles, null, name);
+      if (!bot) throw Error('Could not confirm the new profile.');
+      return bot;
+    };
+    if (setup) {
+      let profiles = await list();
+      if (!profiles.length) profiles = [await create()];
+      const menu = profiles.map((p, i) => `${i + 2}. 봇 프로필 (${displayName(p)})`).join('\n');
+      const choice = await question(`[${client}] 기본 작성자를 선택하세요.\n1. 본인 이름\n${menu}\n> `);
+      if (choice === '1') return store.save('human');
+      return store.save('bot', selectedId(profiles, choice, 2));
+    }
+    const choice = await question(`[${client}] 현재 작성자: 본인 이름 (기존 기록은 API 키 이름 유지)
+봇 프로필이 설정돼 있지 않은데 설정할까요?
+1. ${name} 생성 또는 사용
+2. 기존 개인 봇 선택
+3. 현재 설정 유지 (다시 묻지 않음)
+> `);
+    if (choice === '3') return store.save('keep');
+    if (!['1', '2'].includes(choice)) throw Error('No author selected.');
+    const profiles = await list();
+    if (choice === '1') {
+      const bot = find(profiles, null, name) ?? await create();
+      return store.save('bot', bot.id);
+    }
+    if (!profiles.length) throw Error('No personal bots.');
+    const menu = profiles.map((p, i) => `${i + 1}. ${displayName(p)}`).join('\n');
+    const index = await question(`개인 봇 프로필 선택\n${menu}\n> `);
+    return store.save('bot', selectedId(profiles, index, 1));
+  });
+  pending = operation.catch(() => {});
+  return operation;
+}
+
+export async function onboardBots(options) {
+  if (!interactive() || !options.root || !supportsBots(options.scope, options.client)) return false;
+  await promptOnce(await profilesFor(options), options.client, true);
+  return true;
+}
+
+export async function withBots(params, options) {
+  const { root, client, scope, projectId, send } = options;
+  const args = params.arguments;
   const reply = body => ({ structuredContent: body, content: [{ type: 'text', text: JSON.stringify(body) }], isError: !body.ok });
   const fail = message => reply({ ok: false, error: { code: 'BOT_PROFILE_ERROR', message } });
-  const find = (list, id, name) => list.find(p => id ? p.id === id : typeof name === 'string' && p.name.toLowerCase() === name.trim().normalize('NFC').toLowerCase());
-  let id = await preference(root, key);
+  if (!args || args.project_id !== projectId || !root || !supportsBots(scope, client)) {
+    if (args?.asBot !== undefined) return fail('Cannot verify the requested personal bot. The operation was not sent.');
+    return send(params);
+  }
+  const store = await profilesFor(options);
+  const { manage } = store;
+  let id;
   if (params.name === botTool.name) {
     try {
+      id = (await store.read()).id;
       const { action, name, image } = args;
       if (!botTool.inputSchema.properties.action.enum.includes(action) || (image && !photos.includes(image))) return fail('Check action or image.');
       let profiles = await manage({ action: 'list' });
@@ -107,9 +202,9 @@ export async function withBots(params, { root, client, scope, url, credential, p
       }
       if (action === 'use' || (action === 'create' && args.useNow === true)) {
         if (!selected) return fail('No matching personal bot. Check the name or ID.');
-        id = await preference(root, key, selected.id);
+        id = await store.save('bot', selected.id);
       } else if (action === 'clear' || (action === 'delete' && args.id === id)) {
-        id = await preference(root, key, null);
+        id = await store.save('human');
       }
       return reply({ ok: true, data: { profiles, client, defaultProfile: profiles.find(p => p.id === id) ?? null } });
     } catch { return fail('Check your personal bots and local settings. List before retrying a change.'); }
@@ -121,6 +216,12 @@ export async function withBots(params, { root, client, scope, url, credential, p
     const selected = profiles.find(p => p.id === asBot) ?? find(profiles, null, asBot);
     if (!selected) return fail('No matching personal bot. The operation was not sent.');
     id = selected.id;
+  } else if (tools.has(params.name) && interactive()) {
+    try { id = await promptOnce(store, client, false); }
+    catch { return fail('Could not confirm the author. Check bot_profile and local settings. The operation was not sent.'); }
+  } else {
+    // Missing or unsafe preferences must never block unattended operations.
+    id = (await store.read().catch(() => ({}))).id;
   }
   if (!id) return send(params);
   return send({ ...params, arguments: rest, _meta: { ...params._meta, 'io.foundocs/bot': { id, fallback: asBot === undefined } } });

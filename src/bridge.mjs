@@ -5,7 +5,7 @@ import { Client, StreamableHTTPClientTransport, SdkError, SdkErrorCode, SdkHttpE
 import { Server, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { localImageTool, localSceneTool, uploadLocalImage } from './upload-image.mjs';
-import { botTools, supportsBots, withBots } from './bot-profile.mjs';
+import { onboardBots, botTools, supportsBots, withBots } from './bot-profile.mjs';
 import { readCredential } from './auth.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -164,6 +164,15 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
     }
     catch (error) { throw requestError(error, 'tools_list'); }
   }
+  function botOptions(binding) {
+    return { root: binding?.root ?? root, client: botClient, scope: botScope, url,
+      projectId: binding?.projectId ?? projectId, credential: () => readCredential(credentialPath, projectId, workspaceId) };
+  }
+  async function onboard() {
+    const binding = folderProject ? await folderProject() : null;
+    if (folderProject && !binding) return false;
+    return onboardBots(botOptions(binding));
+  }
   async function callTool(params) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(params.arguments?.project_id)) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Read and pass the explicit project_id from the governing foundocs.json.');
     const binding = folderProject ? await folderProject() : null;
@@ -207,13 +216,11 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
       const defaults = { ...argumentDefaults?.get(name) };
       if (args?.view !== 'index' && args?.view !== 'index-v2') delete defaults.includeRetrievalContext;
       const forwarded = Object.keys(defaults).length > 0 ? { ...params, arguments: { ...defaults, ...args } } : params;
-      return await withBots(forwarded, { root: binding?.root ?? root, client: botClient, scope: botScope, url,
-        projectId: binding?.projectId ?? projectId, credential: () => readCredential(credentialPath, projectId, workspaceId),
-        send: data => remote.callTool(data) });
+      return await withBots(forwarded, { ...botOptions(binding), send: data => remote.callTool(data) });
     }
     catch (error) { throw requestError(error, params.name); }
   }
-  return { listTools, callTool, close, instructions: remote?.getInstructions() };
+  return { listTools, callTool, onboard, close, instructions: remote?.getInstructions() };
 }
 
 export async function runBridge(options) {

@@ -1,3 +1,4 @@
+import { botFixture } from './bot-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm, realpath, readdir, rename, symlink } from 'node:fs/promises';
@@ -178,4 +179,49 @@ test('legacy and new credential namespaces never mix or override another scope',
     process.env.FOUNDOCS_WORKSPACE_ID = projectId;
     assert.equal(await readCredential(f.manifest.credentialPath, projectId, workspaceId), key);
   } finally { for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } }
+});
+
+test('legacy keep is prompted once across concurrent writes and leaves the server untouched except for writes', async t => {
+  const f = await botFixture(t, ['Codex']);
+  await f.run({}, 'get_doc');
+  assert.deepEqual(f.prompts, []);
+  f.answers.push('3');
+  const results = await Promise.all([f.run(), f.run()]);
+  assert.equal(f.prompts.length, 1);
+  assert.match(f.prompts[0], /codex.*봇 프로필이 설정돼 있지 않은데 설정할까요\?/s);
+  assert.ok(results.every(result => result.name === 'capture_episode' && !result._meta));
+  assert.deepEqual(f.commands, []);
+  const state = await f.state();
+  assert.equal(state.mode, 'keep');
+  assert.ok(Date.parse(state.promptedAt));
+  assert.equal(state.id, undefined);
+});
+
+for (const [names, answers, index] of [[[], ['1'], 0], [['Codex'], ['1'], 0], [['Codex', 'Muse'], ['2', '2'], 1]]) {
+  test('legacy author selection ' + JSON.stringify({ names, answers }), async t => {
+    const f = await botFixture(t, names);
+    f.answers.push(...answers);
+    for (let i = 0; i < 2; i++) {
+      const result = await f.run();
+      assert.deepEqual(result._meta['io.foundocs/bot'], { id: f.profiles[index].id, fallback: true });
+    }
+    assert.equal(f.prompts.length, answers.length);
+    assert.equal(f.commands.filter(c => c.action === 'create').length, names.length ? 0 : 1);
+    const state = await f.state();
+    assert.equal(state.mode, 'bot');
+    assert.ok(Date.parse(state.promptedAt));
+    assert.equal(state.id, f.profiles[index].id);
+  });
+}
+
+test('one-off writes bypass migration and fail closed on unknown profiles', async t => {
+  const f = await botFixture(t, ['Muse']);
+  const wire = await f.run({ asBot: 'Muse' });
+  assert.deepEqual(wire._meta['io.foundocs/bot'], { id: f.profiles[0].id, fallback: false });
+  assert.equal(wire.arguments.asBot, undefined);
+  assert.equal((await f.run({ asBot: 'missing' })).isError, true);
+  assert.equal((await f.run({ asBot: 'Muse' }, 'create_doc', { ...f.options, scope: undefined })).isError, true);
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual(f.prompts, []);
+  await assert.rejects(f.state(), { code: 'ENOENT' });
 });

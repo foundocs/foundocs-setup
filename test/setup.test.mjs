@@ -1,3 +1,5 @@
+import { botFixture } from './bot-fixture.mjs';
+import { onboardBots } from '../src/bot-profile.mjs';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -453,4 +455,71 @@ test('host rollback must complete before switching to a neutral client', async t
   assert.equal((await install(f.root, neutral, f.options)).reusedCredential, true);
   await assert.rejects(readFile(join(f.root, 'AGENTS.md')), { code: 'ENOENT' });
   assert.equal(f.exchanges(), 1);
+});
+
+test('private-stdin install gives an interactive follow-up and switching guidance', async t => {
+  const f = await fixture(t);
+  const result = await install(f.root, f.input, f.options);
+  assert.deepEqual(result.author.cliArgs, [currentVersion, 'onboard', '--root', f.root, '--client', 'codex']);
+  assert.match(result.author.next, /bot_profile.*asBot.*Subagents/);
+});
+
+for (const [client, name] of [['codex', 'Codex'], ['claude', 'Claude'], ['gemini', 'Gemini'], ['grok-bot', 'Grok Bot'], ['generic', 'Foundocs']]) {
+  test(client + ' creates a client bot only on empty-account onboarding and asks once', async t => {
+    const f = await botFixture(t);
+    f.options.client = client;
+    f.answers.push('2');
+    await onboardBots(f.options);
+    await onboardBots(f.options);
+    assert.deepEqual(f.commands.map(c => c.action), ['list', 'create']);
+    assert.equal(f.commands[1].name, name);
+    assert.equal(f.prompts.length, 1);
+    assert.match(f.prompts[0], /본인 이름.*봇 프로필/s);
+    assert.ok(f.prompts[0].includes(name));
+    assert.equal((await f.run())._meta['io.foundocs/bot'].id, f.profiles[0].id);
+  });
+}
+
+for (const choice of ['1', '3']) test('existing bots require explicit author choice ' + choice, async t => {
+  const f = await botFixture(t, ['Codex', 'Muse']);
+  f.answers.push(choice);
+  await onboardBots(f.options);
+  const state = await f.state();
+  assert.ok(Date.parse(state.promptedAt));
+  assert.equal(state.mode, choice === '1' ? 'human' : 'bot');
+  assert.equal(state.id, choice === '1' ? undefined : f.profiles[1].id);
+  assert.equal((await f.run())._meta?.['io.foundocs/bot'].id, state.id);
+  assert.deepEqual(f.commands, [{ action: 'list' }]);
+  assert.equal(f.prompts.length, 1);
+});
+
+test('interactive onboarding uses the MCP scope and the configured client without changing credentials', async t => {
+  const f = await fixture(t);
+  await install(f.root, f.input, f.options);
+  const saved = await manifest(f.storageDir);
+  const before = await readFile(saved.credentialPath);
+  const bots = await botFixture(t);
+  bots.answers.push('2');
+  const actions = [];
+  globalThis.fetch.mock.mockImplementation(async (url, init) => {
+    if (init.method !== 'POST') return new Response(null, { status: 405 });
+    const request = JSON.parse(init.body);
+    if (String(url).endsWith('/bot-profiles')) {
+      actions.push(request);
+      return Response.json({ profiles: request.action === 'list' ? [] : [{ id: otherAttempt, name: request.name }] });
+    }
+    if (request.method.startsWith('notifications/')) return new Response(null, { status: 202 });
+    const result = request.method === 'initialize'
+      ? { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
+      : { tools: [] };
+    return Response.json({ jsonrpc: '2.0', id: request.id, result }, { headers: { 'x-foundocs-bot-scope': bots.options.scope } });
+  });
+  const { projectTools } = await import('../src/project-tools.mjs');
+  for (let i = 0; i < 2; i++) {
+    const result = await projectTools('onboard', ['--root', f.root, '--client', 'claude'], f.storageDir);
+    assert.equal(result.status, 'configured');
+  }
+  assert.equal(bots.prompts.length, 1);
+  assert.deepEqual(actions, [{ action: 'list' }, { action: 'create', name: 'Claude', image: 'Claude' }]);
+  assert.deepEqual(await readFile(saved.credentialPath), before);
 });

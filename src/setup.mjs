@@ -1,3 +1,4 @@
+import { interactive } from './bot-profile.mjs';
 import packageInfo from '../package.json' with { type: 'json' };
 import { installLauncher, launcherPath } from './launcher.mjs';
 import { constants } from 'node:fs';
@@ -1037,6 +1038,8 @@ function antigravityPermissions(cliPath, endpoint) {
   };
 }
 
+export const authorGuidance = 'Use bot_profile use or clear to change the default or return to your own name. Pass asBot for one write. Subagents can use separate bot profiles.';
+
 export async function install(rootPath, rawInput, options = {}) {
   await runtime();
   const input = validateInput(rawInput), root = await canonicalRoot(rootPath);
@@ -1112,6 +1115,15 @@ export async function install(rootPath, rawInput, options = {}) {
     const result = { ...checked, changedFiles: changes.map(entry => entry.path), reusedCredential,
       cliPath, cliVersion: PACKAGE_VERSION, ...(isCliOnly(input.client) ? { cliArgs: contextArgs(manifest) } : {}) };
     if (!previousManifest) {
+      // CLI install consumes private stdin. Offer the same step separately in a terminal.
+      const args = ['onboard', '--root', root, '--client', input.client];
+      result.author = { status: 'deferred', cliArgs: [PACKAGE_VERSION, ...args], next: 'Run cliPath with cliArgs in a terminal to choose your author. ' + authorGuidance };
+      if (interactive()) {
+        try {
+          const { projectTools } = await import('./project-tools.mjs');
+          result.author = await projectTools('onboard', args, base);
+        } catch { /* Keep the retry instructions after a successful installation. */ }
+      }
       if (input.client === 'gemini') result.antigravityPermissions = antigravityPermissions(cliPath, input.mcpUrl);
       // This optional read must never turn a verified installation into a failed one.
       try {
