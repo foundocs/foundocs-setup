@@ -21,7 +21,7 @@ Copy the installation prompt from the Foundocs agent integration into the intend
 Open **에이전트 설정** in the intended Foundocs project.
 
 - **New installation:** Copy the complete project JSON from the installation prompt. Keep `version` (1), `projectId`, `workspaceId`, `attemptId`, `code`, `exchangeUrl` and `mcpUrl` together. The installer exchanges the one-time code for a credential stored outside the project.
-- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.10 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
+- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.11 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
 
 Keep keys, codes and installation JSON out of command arguments, shell history, project files and commits.
 
@@ -48,7 +48,7 @@ CLIENT_ID=grok-bot
 
 ### 3. Configure the host
 
-For a fresh 0.7.10 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.10 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
+For a fresh 0.7.11 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.11 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
 
 - **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
 - **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
@@ -58,9 +58,9 @@ For a fresh 0.7.10 installation, check the generated settings below. Keep the in
 For CLI clients, run the returned `cliPath` with `cliArgs` once to verify the connection. Use the literal absolute executable and project paths as separate arguments. The examples below use a sample home and project. Substitute the paths and version from your installation. Use the matching client and bound project UUID.
 
 ```sh
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.10 call --root "/work/project" --client gemini --name get_project_context --json '{"project_id":"PROJECT_ID"}'
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.10 context --root "/work/project" --client gemini "How does this project handle releases?"
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.10 tools --root "/work/project" --client gemini --name get_project_context
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 call --root "/work/project" --client gemini --name get_project_context --json '{"project_id":"PROJECT_ID"}'
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 context --root "/work/project" --client gemini "How does this project handle releases?"
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 tools --root "/work/project" --client gemini --name get_project_context
 ```
 
 The same launcher accepts `episode record --root "/work/project" --client gemini`. Follow the [capture contract](skills/foundocs-capture-episode/references/capture.md). Use `--json` only for short public input. Arguments can appear in history and process lists. Send private input and checkpoints on stdin.
@@ -86,8 +86,8 @@ Workspace registrations are separate per client. Read the private workspace skil
 ## Use an existing connection
 
 ```sh
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.10 doctor --root "/work/project"
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.10 context --root "/work/project" --client codex "How does this project handle releases?"
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 doctor --root "/work/project"
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 context --root "/work/project" --client codex "How does this project handle releases?"
 ```
 
 Search experiments are off by default. Keep the existing keys in the governing project's `foundocs.json` and add the top-level boolean `"experimental": true`. Strings, numbers and missing values leave the project on the standard path. Committing this file enables the setting for other checkouts with a compatible CLI. It does not enable vector indexing.
@@ -120,6 +120,32 @@ npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID" -
 Only send the stamp while the previous rows are available. `data.unchanged` means the index matches. It says nothing about rule bodies. If context was lost, omit the stamp to recover the rows. Each directory is a pair of name and description. Each rule lists file, title, summary and optionally tags. For a folder, use `call --compact --name get_rules_index` with its usual JSON and a separate stamp. Pagination, missing descriptions, legacy responses, errors and unknown fields retain their original shape. No rule data is cached on disk by this command.
 
 Use `--client gemini` for Gemini CLI and Antigravity. The installed skill includes the pinned launcher command for `context`, `tools`, `call`, `experimental`, `doctor`, `initial-import` and `episode record`. Use the installed `foundocs-initial-import` skill to review an import. On Windows, invoke the returned `foundocs.ps1` with PowerShell’s call operator. The launcher uses the Node executable selected at install time. If that Node is removed, run the pinned package’s `update --root` using an installed Node (for a global install, run `workspace update` with its original client and storage). Short, non-sensitive tool inputs can use `--json`; use stdin for large or sensitive JSON. `call --session-id UUID` checks for an update on first use, with any notice on stderr. Run `npx foundocs --help` for all commands.
+
+## Archive, restore and delete episodes
+
+Run these commands from the installed project root with your client. Each `episode` command reads the project ID from `foundocs.json`.
+
+```sh
+foundocs episode archive --root "$PWD" --client codex --id ID_A --id ID_B
+foundocs episode restore --root "$PWD" --client codex --json '{"episodeIds":["ID_A"]}'
+foundocs episode delete --root "$PWD" --client codex --id ID_B --yes
+```
+
+**Deletion is permanent.** Only archived episodes can be deleted. Linked documents remain intact. Without `--yes`, delete reports the target count and exits without prompting or contacting the server.
+
+All three commands accept repeated `--id` flags and an optional JSON object via `--json` or piped stdin. The CLI combines the flags with `episodeIds`, removes duplicates and requires 1 to 100 unique IDs. It generates a UUID unless you supply `requestId`. To retry the same batch, supply the same UUID and IDs each time.
+
+```sh
+printf '%s\n' '{"episodeIds":["ID_B"],"requestId":"94cd8c53-6300-4a22-a2ab-c0df7f883ac9"}' | foundocs episode archive --root "$PWD" --client codex --id ID_A
+```
+
+The CLI prints the server's `succeeded` and `failed` arrays as JSON on stdout. It exits with 0 for full success and 1 if any item fails, including partial success.
+
+Search excludes archived episodes by default (`exclude`). Use `only` for archived episodes or `include` for both. Set `PROJECT_ID` to the UUID from `foundocs.json`.
+
+```sh
+foundocs call --root "$PWD" --client codex --name search_episodes --json '{"project_id":"PROJECT_ID","archived":"only"}'
+```
 
 ## Use from JavaScript
 

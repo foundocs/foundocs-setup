@@ -18,7 +18,7 @@ import { episodeDiagnostics } from '../skills/foundocs/scripts/episode-checkpoin
 
 const exec = promisify(execFile);
 const PACKAGE_VERSION = packageInfo.version;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const START = '<!-- foundocs:setup:start -->';
 const END = '<!-- foundocs:setup:end -->';
 const AUTH_SOURCE = fileURLToPath(new URL('./auth.mjs', import.meta.url));

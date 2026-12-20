@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.10",
+  "version": "0.7.11",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Record episodes from the pinned launcher using private stdin or --json for public input. Gemini setup includes optional Antigravity permission examples."
+    "summary": "Archive and restore episodes in batches, or permanently delete archived episodes with explicit confirmation using --yes."
   },
   "type": "module",
   "bin": {
