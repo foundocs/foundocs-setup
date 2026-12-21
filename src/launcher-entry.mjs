@@ -2,8 +2,8 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [version, operation, ...args] = process.argv.slice(2);
-if (!/^\d+\.\d+\.\d+$/.test(version) || !['context', 'tools', 'call', 'experimental', 'doctor', 'initial-import', 'episode'].includes(operation)) {
-  process.stderr.write('Use foundocs VERSION context|tools|call|experimental|doctor|initial-import|episode with an installed stable version.\n');
+if (!/^\d+\.\d+\.\d+$/.test(version) || !['context', 'tools', 'call', 'experimental', 'doctor', 'initial-import', 'episode', 'onboard'].includes(operation)) {
+  process.stderr.write('Use foundocs VERSION context|tools|call|experimental|doctor|initial-import|episode|onboard with an installed stable version.\n');
   process.exitCode = 1;
 } else {
   try {

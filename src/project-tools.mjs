@@ -1,10 +1,11 @@
+import { interactive } from './bot-profile.mjs';
 import { ruleView } from './rule-view.mjs';
 import { experimentalSearch, isClient } from './skill-assets.mjs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import metadata from '../package.json' with { type: 'json' };
-import { canonicalRoot, doctor, experimentalMode, loadInstallation, SetupError, textFile, parseJson, UUID } from './setup.mjs';
+import { authorGuidance, canonicalRoot, doctor, experimentalMode, loadInstallation, SetupError, textFile, parseJson, UUID } from './setup.mjs';
 import { resolveRuntime } from './runtime.mjs';
 import { openToolSession } from './bridge.mjs';
 import { globalToolOptions } from './global.mjs';
@@ -140,9 +141,17 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     args = await toolInput(values.json);
     if (args?.project_id !== binding.project_id) throw new SetupError('input', 'Tool input must match the project_id in foundocs.json.');
   }
+  if (operation === 'onboard') {
+    if (!isClient(values.client)) throw new SetupError('input', 'Provide --client for author setup.');
+    if (!interactive()) return { status: 'skipped' };
+  }
   const client = await connectProjectClient(root, binding, values.client ?? 'gemini', values.storage ?? defaultStorage);
   try {
     const { tools } = await client.listTools();
+    if (operation === 'onboard') {
+      if (!tools.some(tool => tool.name === 'bot_profile') || !await client.onboard()) return { status: 'unavailable' };
+      return { status: 'configured', next: authorGuidance };
+    }
     if (operation === 'context') {
       const ranked = preview && !values.standard && tools.some(t => t.name === 'explore_docs' &&
         typeof t.description === 'string' && t.description.includes('evidence --ranked')) &&
@@ -222,7 +231,7 @@ async function submitEpisode({ root, client, storage }, payload) {
   } finally { await project.close(); }
 }
 
-export const launcherInfo = { version: metadata.version, commands: ['context', 'tools', 'call', 'experimental', 'doctor', 'initial-import', 'episode'] };
+export const launcherInfo = { version: metadata.version, commands: ['context', 'tools', 'call', 'experimental', 'doctor', 'initial-import', 'episode', 'onboard'] };
 
 export async function runToolCli(operation, args, storage) {
   try {

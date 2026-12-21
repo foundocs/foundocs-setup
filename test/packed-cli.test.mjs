@@ -440,6 +440,8 @@ globalThis.fetch = async (url, options) => {
     assert.deepEqual((await readdir(root)).sort(), ['.foundocs', 'FOUNDOCS.md', 'foundocs.json']);
     assert.equal((await command(cli, root, env, 'install', { ...input, client }, flags)).result.reusedCredential, true);
     const launcher = async args => JSON.parse((await exec(result.cliPath, args, { cwd: root, env })).stdout);
+    assert.deepEqual(result.author.cliArgs, [packageVersion, 'onboard', '--root', root, '--client', client]);
+    assert.deepEqual(await launcher(result.author.cliArgs), { status: 'skipped' });
     assert.equal((await launcher(result.cliArgs)).data.project.id, projectId);
     assert.ok((await launcher([packageVersion, 'tools', '--root', root, ...flags])).includes('get_project_context'));
     assert.match((await launcher([packageVersion, 'context', '--root', root, ...flags, 'question'])).result.data.output, /question/);
