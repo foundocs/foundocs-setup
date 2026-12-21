@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.11",
+  "version": "0.7.12",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Archive and restore episodes in batches, or permanently delete archived episodes with explicit confirmation using --yes."
+    "summary": "Scope bot profiles per root and client, guide new and legacy users through bot profile setup, and show the first bot author on episodes."
   },
   "type": "module",
   "bin": {

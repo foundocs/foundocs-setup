@@ -21,7 +21,7 @@ Copy the installation prompt from the Foundocs agent integration into the intend
 Open **에이전트 설정** in the intended Foundocs project.
 
 - **New installation:** Copy the complete project JSON from the installation prompt. Keep `version` (1), `projectId`, `workspaceId`, `attemptId`, `code`, `exchangeUrl` and `mcpUrl` together. The installer exchanges the one-time code for a credential stored outside the project.
-- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.11 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
+- **Existing installation:** To override the saved credential, create an API key and store it in a secret manager. Inject `FOUNDOCS_API_KEY` into the host or CLI environment together with the matching `FOUNDOCS_PROJECT_ID` and `FOUNDOCS_WORKSPACE_ID`. Version 0.7.12 still requires a local installation record and saved credential. An API key cannot replace `code` in the installation JSON.
 
 Keep keys, codes and installation JSON out of command arguments, shell history, project files and commits.
 
@@ -48,7 +48,7 @@ CLIENT_ID=grok-bot
 
 ### 3. Configure the host
 
-For a fresh 0.7.11 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.11 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
+For a fresh 0.7.12 installation, check the generated settings below. Keep the installer’s pinned version if it differs. Both MCP hosts run `npx --yes foundocs@0.7.12 mcp --project-id PROJECT_ID` with the UUID from `foundocs.json` (`project_id`).
 
 - **Codex:** Check `[mcp_servers.foundocs]` in `.codex/config.toml`. Keep the generated `env_vars` names and `startup_timeout_sec = 60`. Trust the project and reconnect MCP.
 - **Claude Code:** Check `mcpServers.foundocs` in `.mcp.json` with `type` set to `stdio`. Approve the project server and reconnect MCP.
@@ -58,9 +58,9 @@ For a fresh 0.7.11 installation, check the generated settings below. Keep the in
 For CLI clients, run the returned `cliPath` with `cliArgs` once to verify the connection. Use the literal absolute executable and project paths as separate arguments. The examples below use a sample home and project. Substitute the paths and version from your installation. Use the matching client and bound project UUID.
 
 ```sh
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 call --root "/work/project" --client gemini --name get_project_context --json '{"project_id":"PROJECT_ID"}'
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 context --root "/work/project" --client gemini "How does this project handle releases?"
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 tools --root "/work/project" --client gemini --name get_project_context
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.12 call --root "/work/project" --client gemini --name get_project_context --json '{"project_id":"PROJECT_ID"}'
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.12 context --root "/work/project" --client gemini "How does this project handle releases?"
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.12 tools --root "/work/project" --client gemini --name get_project_context
 ```
 
 The same launcher accepts `episode record --root "/work/project" --client gemini`. Follow the [capture contract](skills/foundocs-capture-episode/references/capture.md). Use `--json` only for short public input. Arguments can appear in history and process lists. Send private input and checkpoints on stdin.
@@ -86,8 +86,8 @@ Workspace registrations are separate per client. Read the private workspace skil
 ## Use an existing connection
 
 ```sh
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 doctor --root "/work/project"
-"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.11 context --root "/work/project" --client codex "How does this project handle releases?"
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.12 doctor --root "/work/project"
+"/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.12 context --root "/work/project" --client codex "How does this project handle releases?"
 ```
 
 Search experiments are off by default. Keep the existing keys in the governing project's `foundocs.json` and add the top-level boolean `"experimental": true`. Strings, numbers and missing values leave the project on the standard path. Committing this file enables the setting for other checkouts with a compatible CLI. It does not enable vector indexing.
