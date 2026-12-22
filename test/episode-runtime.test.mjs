@@ -13,7 +13,6 @@ import { parse, stringify } from 'smol-toml';
 import { install, updateInstallation, updateSkills, upgradeRuntime, rollback, doctor, portableVersion, portableTransport } from '../src/setup.mjs';
 import { install as installBeforeRename } from 'foundocs-setup-before-rename/src/setup.mjs';
 import { install as installPrevious, portableTransport as previousPortableTransport } from 'foundocs-setup-previous/src/setup.mjs';
-import { episodeCheckpoint } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
 const exec = promisify(execFile);
 const currentVersion = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -125,29 +124,15 @@ for (const client of ['codex', 'claude']) test(client + ': final scoped CLI migr
   });
 });
 
-test('local MCP checkpoint finds paged capture, stays local, validates scope and handles dynamic collisions', async t => {
+test('paged capture is visible without a checkpoint tool and stale local calls stay private', async t => {
   const f = await fixture(t), c = await f.connect();
-  assert.ok((await c.listTools()).tools.some(t => t.name === 'episode_checkpoint'));
-  const hook = await episodeCheckpoint('hook', f.root, { hook_event_name: 'UserPromptSubmit', session_id: 'one', turn_id: 'one' }, { client: 'codex', storageDir: f.storageDir });
-  const checkpoint = hook.hookSpecificOutput.additionalContext.match(/checkpoint: ([^.]+)\./)[1];
-  const response = await c.callTool({ name: 'episode_checkpoint', arguments: { project_id: f.projectId, operation: 'skip', checkpoint } });
-  assert.equal(response.structuredContent.data.status, 'acknowledged'); assert.equal(f.calls.length, 0);
-  let release, started;
-  const entered = new Promise(resolve => { started = resolve; });
-  f.controls.delayList = async () => { started(); await new Promise(resolve => { release = resolve; }); };
-  const refreshing = c.listTools(); await entered;
-  const duringRefresh = await c.callTool({ name: 'episode_checkpoint', arguments: { project_id: f.projectId, operation: 'skip', checkpoint } });
-  assert.equal(duringRefresh.structuredContent.data.status, 'acknowledged'); assert.equal(f.calls.length, 0);
-  release(); await refreshing;
-  await assert.rejects(c.callTool({ name: 'episode_checkpoint', arguments: { project_id: randomUUID(), operation: 'skip', checkpoint } }), /differs/);
-  await writeFile(join(f.root, 'foundocs.json'), JSON.stringify({ project_id: randomUUID() }));
-  assert.equal((await c.callTool({ name: 'episode_checkpoint', arguments: { project_id: f.projectId, operation: 'skip', checkpoint } })).structuredContent.data.status, 'unavailable');
+  const tools = (await c.listTools()).tools;
+  assert.ok(tools.some(t => t.name === 'capture_episode'));
+  assert.ok(!tools.some(t => t.name === 'episode_checkpoint'));
   f.pages.push([{ name: 'episode_checkpoint', inputSchema: { type: 'object' } }]);
-  const list = await c.listTools(); assert.equal(list.tools.filter(t => t.name === 'episode_checkpoint').length, 0);
-  const blocked = await c.callTool({ name: 'episode_checkpoint', arguments: { project_id: f.projectId, operation: 'skip', checkpoint } });
-  assert.equal(blocked.structuredContent.data.status, 'unavailable');
-  assert.equal(f.calls.length, 0, 'a previously local name never forwards private input');
-  f.pages.splice(1); assert.ok(!(await c.listTools()).tools.some(t => t.name === 'episode_checkpoint'));
+  assert.ok(!(await c.listTools()).tools.some(t => t.name === 'episode_checkpoint'));
+  await assert.rejects(c.callTool({ name: 'episode_checkpoint', arguments: { project_id: f.projectId, operation: 'skip' } }), /retired/);
+  assert.equal(f.calls.length, 0);
 });
 for (const client of ['codex', 'claude']) test(`${client}: journaled runtime upgrade retries and a runtime-only rollback baseline restore the pin`, async t => {
   const f = await fixture(t, client), configPath = join(f.root, client === 'codex' ? '.codex/config.toml' : '.mcp.json'), manifestPath = join(f.privateDir, 'installation.json');
@@ -190,7 +175,7 @@ for (const client of ['codex', 'claude']) test(`${client}: published 0.3.18 inst
   const hooks = await readFile(f.hookPath, 'utf8');
   assert.equal((await upgradeRuntime(f.root, f.options)).version, currentVersion);
   assert.equal(await readFile(f.hookPath, 'utf8'), hooks, 'runtime upgrades do not modify managed or foreign hooks');
-  assert.equal((await doctor(f.root, f.options)).episodes.runtimeSupport, 'local_checkpoint_available_after_reconnect');
+  assert.equal((await doctor(f.root, f.options)).episodes.runtimeSupport, 'skill_only');
   assert.equal((await rollback(f.root, f.options)).ok, true);
   assert.equal(await readFile(f.configPath, 'utf8'), f.originalConfig, 'generic rollback retains the original pre-installation baseline');
   assert.equal(await readFile(f.hookPath, 'utf8'), f.originalHooks);
@@ -213,15 +198,6 @@ for (const client of ['codex', 'claude']) test(`${client}: published old transpo
   }
 });
 
-test('an existing remote same-name tool is preserved without local shadowing', async t => {
-  const f = await fixture(t);
-  f.pages.push([{ name: 'episode_checkpoint', inputSchema: { type: 'object' } }]);
-  const c = await f.connect();
-  assert.equal((await c.listTools()).tools.filter(t => t.name === 'episode_checkpoint').length, 1);
-  await c.callTool({ name: 'episode_checkpoint', arguments: { project_id: f.projectId } });
-  assert.equal(f.calls.at(-1).name, 'episode_checkpoint');
-});
-
 for (const client of ['codex', 'claude']) test(`${client}: unified update upgrades published 0.3.18 and connects without exchanging credentials`, async t => {
   const f = await fixture(t, client, installPrevious);
   const manifestPath = join(f.privateDir, 'installation.json');
@@ -233,9 +209,9 @@ for (const client of ['codex', 'claude']) test(`${client}: unified update upgrad
   assert.equal(result.skills.status, 'installed');
   assert.equal(await readFile(manifest.credentialPath, 'utf8'), credential);
   assert.equal(JSON.parse(await readFile(manifestPath, 'utf8')).runtimeVersion, currentVersion);
-  assert.equal((await doctor(f.root, f.options)).episodes.runtimeSupport, 'local_checkpoint_available_after_reconnect');
+  assert.equal((await doctor(f.root, f.options)).episodes.runtimeSupport, 'skill_only');
   const c = await f.connect();
-  assert.ok((await c.listTools()).tools.some(tool => tool.name === 'episode_checkpoint'));
+  assert.ok(!(await c.listTools()).tools.some(tool => tool.name === 'episode_checkpoint'));
   const again = await updateInstallation(f.root, f.options);
   assert.deepEqual(again.changedFiles, []);
   assert.equal(again.runtime.reconnectRequired, false);

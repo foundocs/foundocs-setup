@@ -8,8 +8,7 @@ import { localImageTool, localSceneTool, uploadLocalImage } from './upload-image
 import { onboardBots, botTools, supportsBots, withBots } from './bot-profile.mjs';
 import { readCredential } from './auth.mjs';
 import { pathToFileURL } from 'node:url';
-import { resolve, dirname } from 'node:path';
-import { episodeCheckpoint } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
+import { resolve } from 'node:path';
 
 import setupPackage from '../package.json' with { type: 'json' };
 import { checkSessionUpdate } from '../skills/foundocs/scripts/check-update.mjs';
@@ -78,18 +77,8 @@ function requestError(error, name) {
 
 export async function openToolSession({ credentialPath, projectId, workspaceId, mcpUrl: endpoint, root, client, botClient = client, folderProject, updateStorage }) {
   let botScope;
-  let remote, checkpointRoute = 'remote', checkpointWasLocal = false;
+  let remote;
   let argumentDefaults, inventoryRequest;
-  const checkpointTool = {
-    name: 'episode_checkpoint',
-    description: 'Local installer checkpoint bookkeeping, not remote capture. Use the ID delivered by the trusted UserPromptSubmit/Stop hook. Prepare once when a project discussion concludes or an implementation package reaches its delivery boundary. Skip intermediate steps. Prepare persists an exact private payload, call remote capture_episode with returned payload, then ack the successful result. Pending returns at most 3 exact retries. Never use this as semantic evidence or put transcripts/secrets in capture. No model/network invocation; failures never block the primary task.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['project_id', 'operation', 'checkpoint'], properties: {
-      project_id: { type: 'string', format: 'uuid' }, operation: { type: 'string', enum: ['prepare', 'ack', 'skip', 'pending', 'discard'] },
-      checkpoint: { type: 'string', maxLength: 200 }, slot: { type: 'string', pattern: '^[a-z0-9_-]{1,40}$' },
-      capture: { type: 'object' }, requestId: { type: 'string', format: 'uuid' }, result: { type: 'object' },
-    } },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false },
-  };
   async function close() {
     await remote?.close().catch(() => {});
   }
@@ -146,14 +135,8 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
         if (!await folderProject()) return { tools: [] };
         await ensureConnected();
       }
-      // The SDK collects all pages before we consider adding a local name.
       const tools = await refreshToolInventory();
-      const collision = tools.some(tool => tool.name === checkpointTool.name);
-      const supported = !!root && ['codex', 'claude'].includes(client) && tools.some(tool => tool.name === 'capture_episode') && !collision;
-      checkpointRoute = supported ? 'local' : checkpointWasLocal ? 'blocked' : 'remote';
-      if (supported) checkpointWasLocal = true;
-      const visible = supported ? [...tools, checkpointTool] : checkpointRoute === 'blocked' ? tools.filter(tool => tool.name !== checkpointTool.name) : tools;
-      let available = visible.filter(tool => tool.name !== localImageTool.name && tool.name !== localSceneTool.name);
+      let available = tools.filter(tool => tool.name !== 'episode_checkpoint' && tool.name !== localImageTool.name && tool.name !== localSceneTool.name);
       if ((root || folderProject) && supportsBots(botScope, botClient) && !available.some(t => t.name === 'bot_profile')) available = botTools(available);
       if ((root || folderProject) && available.some(tool => tool.name === 'upload_image')) available.push(localImageTool);
       if ((root || folderProject) && available.some(tool => tool.name === 'upload_excalidraw')) available.push(localSceneTool);
@@ -191,19 +174,8 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
       const data = await checkSessionUpdate(updateStorage, args.sessionId, setupPackage.version);
       return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
     }
-    if (checkpointRoute !== 'remote' && params.name === checkpointTool.name) {
-      const args = params.arguments;
-      if (args.project_id !== projectId) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Local checkpoint project differs from this installation.');
-      let data;
-      try {
-        if (checkpointRoute !== 'local' || !['prepare', 'ack', 'skip', 'pending', 'discard'].includes(args.operation)) throw new Error();
-        // Credential layout is validated by resolveRuntime; use that same private base.
-        const storageDir = dirname(dirname(dirname(dirname(dirname(credentialPath)))));
-        data = await episodeCheckpoint(args.operation, root, args, { client, storageDir, projectId });
-      } catch { data = { status: 'unavailable' }; }
-      const response = { ok: true, data };
-      return { structuredContent: response, content: [{ type: 'text', text: JSON.stringify(response) }], isError: false };
-    }
+    // A cached client may still send private data to this retired local tool.
+    if (params.name === 'episode_checkpoint') throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Episode checkpoints have been retired.');
     try {
       const { name, arguments: args } = params;
       // A host may reuse a cached tool without listing this bridge first.

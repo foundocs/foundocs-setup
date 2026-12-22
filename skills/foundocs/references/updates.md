@@ -9,4 +9,4 @@ When the runtime offers an update, tell the user the installed and available ver
 
 For `grok-bot` and `generic`, read the refreshed skill files directly and verify the pinned CLI with `get_project_context`. No MCP reconnect is needed.
 
-For MCP hosts, reconnect the global MCP client after changing its runtime pin. Reopen the chat if needed to load refreshed skills. The installer retires its previous SessionStart update handler. Users with the old hook disabled can migrate once with the update command above using the published release. Existing project identity and authentication are reused.
+For MCP hosts, reconnect the global MCP client after changing its runtime pin. Reopen the chat if needed to load refreshed skills. Project updates retire Foundocs SessionStart, UserPromptSubmit and Stop handlers automatically. Existing project identity and authentication are reused.

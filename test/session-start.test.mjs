@@ -22,13 +22,12 @@ async function fixture(t, client = 'codex') {
   return { root, options, input, hookFile, original };
 }
 
-for (const client of ['codex', 'claude']) test(`${client}: retire only the Foundocs updater and keep episode hooks`, async t => {
+for (const client of ['codex', 'claude']) test(`${client}: retire the Foundocs updater without installing episode hooks`, async t => {
   const f = await fixture(t, client);
   await install(f.root, f.input, f.options);
   const current = JSON.parse(await readFile(f.hookFile, 'utf8'));
   assert.deepEqual(current.hooks.SessionStart, f.original.hooks.SessionStart);
-  assert.equal(current.hooks.Stop.length, 2);
-  assert.equal(current.hooks.UserPromptSubmit.length, 1);
+  assert.deepEqual(current, f.original);
   const script = join(f.root, client === 'codex' ? '.agents' : '.claude', 'skills/foundocs/scripts/session-start.mjs');
   await assert.rejects(readFile(script), { code: 'ENOENT' });
   const mixed = structuredClone(current);
