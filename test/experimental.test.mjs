@@ -97,3 +97,22 @@ test('batch rejects invalid input and requires explicit experimental brief befor
       await assert.rejects(batch(...args),/Experimental --batch/);
   }
 });
+
+test('CLI reports invalid arguments without echoing private values', async () => {
+  for (const [args, expected] of [
+    [['context', '--typo=private-value'], /Unknown option --typo/],
+    [['call', '--json'], /value for --json/],
+    [['call', 'private-value'], /positional/],
+    [['workspace', 'list', '--typo=private-value'], /Unknown option --typo/],
+  ]) {
+    await assert.rejects(promisify(execFile)(process.execPath, [cli, ...args]), error => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, '');
+      assert.doesNotMatch(error.stderr, /private-value/);
+      const result = JSON.parse(error.stderr);
+      assert.equal(result.stage, 'input');
+      assert.match(result.message, expected);
+      return true;
+    });
+  }
+});

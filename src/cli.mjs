@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { cliError } from './cli-error.mjs';
 import { install, doctor, rollback, updateInstallation, migrate, upgradeRuntime, SetupError } from './setup.mjs';
 
 const [command, ...args] = process.argv.slice(2);
@@ -52,7 +53,7 @@ try {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   }
 } catch (error) {
-  const safe = error instanceof SetupError ? { stage: error.stage, message: error.message, ...error.details } : { stage: 'local', message: 'Local operation failed. Check permissions and rerun; existing files and saved credentials are preserved.' };
+  const safe = cliError(error, command);
   process.stderr.write(`${JSON.stringify({ ok: false, ...safe })}\n`);
   process.exitCode = 1;
 }

@@ -18,6 +18,7 @@ test('installed entry covers normal rules without the exception guide', () => {
     assert.match(configuration, /onboard --root ROOT --client HOST/);
     assert.match(configuration, /Subagents.*asBot.*client-scoped/);
     assert.match(configuration, /firstAuthorBot.*omitted.*get_episode_revisions/);
+    assert.match(entry, /Run `call --rules --session-id UUID` separately/);
     assert.match(entry, /get_rules_index.*rootRules.*get_docs.*cursors.*null descriptions/);
     assert.match(entry, /explicit user request/);
     assert.match(entry, /weak keyword.*--standard/);
