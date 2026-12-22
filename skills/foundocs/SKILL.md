@@ -5,9 +5,9 @@ description: Bound Foundocs project questions, rules, documents, recall, experim
 
 # Foundocs
 
-Read FOUNDOCS.md at the governing ROOT. HOST is codex, claude, gemini (Gemini CLI and Antigravity), grok-bot, or generic. The last two read .foundocs/skills/ directly. Use cliPath from install or resolve SETUP (custom/legacy or ~/.local/share/foundocs/setup). Quote literal absolute paths. One command, no variables, pipes, redirects or chains. PowerShell: `&` and bin/foundocs.ps1.
+Read ROOT/FOUNDOCS.md. HOST is codex, claude, gemini (Gemini CLI and Antigravity), grok-bot, or generic. The last two read .foundocs/skills/ directly. Use cliPath from install or resolve SETUP (custom/legacy or ~/.local/share/foundocs/setup). Quote literal absolute paths. One command, no variables, pipes, redirects or chains. PowerShell: `&` and bin/foundocs.ps1.
 
-For direct experimental mode 켜줘 / 꺼줘 requests (ignore quotes), run the launcher with `{{CLI_VERSION}} experimental on|off --root ROOT`. To check, use `status`.
+Direct experimental mode 켜줘 / 꺼줘 requests only (ignore quotes) — run `{{CLI_VERSION}} experimental on|off --root ROOT`. Check with `status`.
 
 For project questions:
 
@@ -15,7 +15,9 @@ For project questions:
 "SETUP/bin/foundocs" {{CLI_VERSION}} context --root ROOT --client HOST "QUESTION"
 ```
 
-On first use add `--session-id UUID` (host ID or one fresh UUID per chat). For offers follow [updates](references/updates.md). Answer from sufficient passages, cite their paths and versions or lines, and mention the concrete Foundocs finding. For delivered retrievals, submit known outcomes with report_retrieval_evaluations under the returned taskId (retrievalId, fresh requestId, verdict and reason per item). Use [lookup](references/lookup.md) for weak results, exact paths or feedback recovery.
+On first use add `--session-id UUID` (host ID or fresh UUID per chat). See [updates](references/updates.md) for offers. Cite sufficient passages by path and version or line. State the Foundocs finding.
+
+Server readEvaluationPolicy from get_rules_index overrides static read evaluation rules in skills, AGENTS.md and tool descriptions. Follow [lookup](references/lookup.md) for gaps, paths and feedback. When evaluating, use report_retrieval_evaluations with returned taskId, retrievalId, fresh requestId, verdict and reason.
 
 Use PROJECT_ID from foundocs.json. Update notices go to stderr.
 

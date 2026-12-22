@@ -2,7 +2,7 @@
 
 Prompt version: dreaming-v1. Read this only for an explicit Dreaming run. Verify dream_memory and get_dream are available before starting. If unavailable, report that limitation.
 
-The recording level (`recordingPolicy`) and Dreaming settings (`dreamingPolicy`) returned by `get_rules_index`, `get_project_context`, or `dream_memory` override static recording rules in skills and `AGENTS.md`. `episodes.enabled=false` in `foundocs.json` or `FOUNDOCS_EPISODES=off` always disables episodes, even if the server allows them.
+Server recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. `episodes.enabled=false` in `foundocs.json` or `FOUNDOCS_EPISODES=off` always disables episodes, even if the server allows them.
 
 ## Recover missing project discussions before the document review
 

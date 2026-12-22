@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { instructions } from '../src/setup.mjs';
 import { dirname, join } from 'node:path';
-import { clientSkillRoots, knowledgePolicy, skillAssets, experimentalSearch } from '../src/skill-assets.mjs';
+import { clientSkillRoots, skillAssets, experimentalSearch } from '../src/skill-assets.mjs';
 
 test('installed entry covers normal rules without the exception guide', () => {
   for (const client of Object.keys(clientSkillRoots)) {
@@ -75,14 +76,41 @@ test('only the exact top-level boolean activates experiments', () => {
   }
 });
 
+function checkReadPolicy(text, name) {
+  assert.match(text, /readEvaluationPolicy from get_rules_index.*overrides? static .*read evaluation rules in skills, AGENTS\.md and tool descriptions/, name);
+}
+
+test('both lookup guides apply the server mode before listing or reporting reads', () => {
+  for (const preview of [false, true]) {
+    const assets = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
+    const base = '.agents/skills/foundocs/';
+    const entry = assets.get(base + 'SKILL.md');
+    const lookup = assets.get(base + 'references/lookup.md');
+    const layout = preview ? 'experimental' : 'standard';
+    checkReadPolicy(entry, layout);
+    checkReadPolicy(lookup, layout);
+    assert.match(lookup, /Always evaluate when the user explicitly asks/);
+    assert.match(lookup, /`all` \(default\).*each delivered read.*beneficial or not_beneficial/);
+    assert.match(lookup, /`helpful_only`.*only reads that helped as beneficial.*others unrated/);
+    assert.match(lookup, /`off`.*skip list_pending_retrievals and evaluation submissions/);
+    assert.ok(lookup.indexOf('readEvaluationPolicy') < lookup.indexOf('list_pending_retrievals'));
+    assert.match(lookup, /report_retrieval_evaluations.*taskId/);
+  }
+});
+
 function checkPolicy(text, name) {
   const rule = text.replaceAll('`', '').replace(/\s+/g, ' ');
-  assert.match(rule, /recordingPolicy.*?dreamingPolicy.*?get_rules_index, get_project_context,? or dream_memory override static (?:recording rules in skills and AGENTS\.md|skill and AGENTS\.md recording rules)/, name);
+  checkReadPolicy(rule, name);
+  assert.match(rule, /recordingPolicy.*dreamingPolicy.*get_rules_index, get_project_context or dream_memory override static recording/, name);
   assert.match(rule, /episodes\.enabled=false in foundocs\.json or FOUNDOCS_EPISODES=off always disables episodes/, name);
 }
 
 test('AGENTS.md and installed skills prioritize server policy and local episode opt-outs', () => {
-  checkPolicy(knowledgePolicy('codex'), 'AGENTS.md');
+  for (const client of Object.keys(clientSkillRoots)) {
+    const block = instructions(client);
+    assert.ok(block.length < 1200, client);
+    checkPolicy(block, client + ' AGENTS.md');
+  }
   for (const preview of [false, true]) {
     const assets = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
     const paths = ['foundocs-capture-knowledge/SKILL.md', 'foundocs-capture-episode/SKILL.md', 'foundocs/references/dreaming.md'];
