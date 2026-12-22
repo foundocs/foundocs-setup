@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.16",
+  "version": "0.7.17",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Use short, source-linked lexical excerpts for experimental brief search on supported servers. Search multiple questions serially with --batch or the optional read-only search companion."
+    "summary": "Report invalid CLI arguments as input errors and explain how to run call --rules separately from context."
   },
   "type": "module",
   "bin": {

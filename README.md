@@ -112,7 +112,7 @@ When enabled and supported by the server, `context` returns short cited JSON. Ad
 
 For opted-in projects, `call --compact` trims preview and index-v2 metadata and removes redundant project fields on document reads. Use the default JSON for complete records and scripts. Existing commands, writes and the JavaScript API keep their contracts.
 
-For an opted-in project, `call --rules` reads the root rules index with the same project binding. Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
+For an opted-in project, `call --rules` reads the root rules index with the same project binding. Run it separately from `context`. Supply your chat UUID and keep the returned `data.stamp` together with its rows in the conversation. The next call still checks the server.
 
 ```sh
 npx foundocs call --root "$PWD" --client codex --rules --session-id "$CHAT_ID"

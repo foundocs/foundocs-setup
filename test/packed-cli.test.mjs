@@ -237,6 +237,14 @@ globalThis.fetch = async (url, options) => {
       const launchEnv = { PATH: '', npm_config_cache: join(base, 'empty-cache'), NODE_OPTIONS: '--import=' + registryFixture };
       const call = [packageVersion, 'call', '--root', root, '--client', client, '--name', 'get_project_context',
         '--session-id', attemptId, '--json', JSON.stringify({ project_id: projectId })];
+      await assert.rejects(exec(launcher, [packageVersion, 'context', '--root', root, '--client', client,
+        '--compact', '--brief', 'question', '--rules', '--session-id', attemptId], { cwd: root, env: launchEnv }), error => {
+        const result = JSON.parse(error.stderr);
+        assert.equal(error.code, 1);
+        assert.equal(result.stage, 'input');
+        assert.match(result.message, /--rules.*context.*call --rules/);
+        return true;
+      });
       const first = await exec(launcher, call, { cwd: root, env: launchEnv });
       assert.equal(JSON.parse(first.stdout).data.project.id, projectId);
       assert.match(first.stderr, /Foundocs update available: .* -> 999\.0\.0/);

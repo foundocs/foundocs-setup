@@ -17,7 +17,7 @@ Direct experimental mode 켜줘 / 꺼줘 only (ignore quotes): `{{CLI_VERSION}} 
 
 Without top-level experimental: true in foundocs.json use standard JSON and get_rules_index. Keep launcher/root/client. call --name TOOL --json JSON with project_id (secrets via stdin). Start with --session-id UUID for check_session_update. See [updates](references/updates.md).
 
-Call --rules --session-id UUID (get_rules_index). Check folders and rootRules (file/title/summary/tags) each task. Query matches. Read get_docs under docs/knowledge/rules/. For cursors, missing rootRules, null descriptions, overview or commits see [guide](references/project-work.md). --known-rules STAMP only with visible project rows (index only).
+Run `call --rules --session-id UUID` separately (get_rules_index). Check folders and rootRules (file/title/summary/tags) each task. Query matches. Read get_docs under docs/knowledge/rules/. For cursors, missing rootRules, null descriptions, overview or commits see [guide](references/project-work.md). --known-rules STAMP only with visible project rows (index only).
 
 Keep question. For 2–10 use --batch -- "Q1" "Q2". :summary is metadata. Cite verified path@version:line or #offsets. Stop when supported. Batch gaps. On weak keyword misses try --standard once. See [lookup](references/lookup.md). Never evaluate per read during exploration. If due, call report_retrieval_evaluations once at task end.
 

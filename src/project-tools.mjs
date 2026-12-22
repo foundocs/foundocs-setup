@@ -1,3 +1,4 @@
+import { cliError } from './cli-error.mjs';
 import { interactive } from './bot-profile.mjs';
 import { ruleView } from './rule-view.mjs';
 import { experimentalSearch, isClient } from './skill-assets.mjs';
@@ -307,8 +308,7 @@ export async function runToolCli(operation, args, storage) {
     const text = operation === 'context' && value.rendered !== undefined ? value.rendered : JSON.stringify(value);
     process.stdout.write(text + '\n');
   } catch (error) {
-    const safe = error instanceof SetupError ? { stage: error.stage, message: error.message, ...error.details }
-      : { stage: 'local', message: 'Local operation failed. Check permissions and rerun; existing files and saved credentials are preserved.' };
+    const safe = cliError(error, operation);
     process.stderr.write(JSON.stringify({ ok: false, ...safe }) + '\n');
     process.exitCode = 1;
   }
