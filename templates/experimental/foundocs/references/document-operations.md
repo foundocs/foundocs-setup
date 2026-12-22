@@ -6,6 +6,14 @@ For an authorized directory move of 1–50 project documents, read each target a
 
 Only when `move_docs` is absent and `move_knowledge` is advertised can a legacy server move a batch within one unchanged knowledge category using its legacy destination. If the requested batch operation is unavailable, explain its limits. Never emulate atomicity with independent writes.
 
+## Reading documents with get_doc
+
+Every `call` result is an envelope `{ok, data?, error?}` (MCP clients receive it as `structuredContent`). Check `ok` before reading `data` or `data.bodyMarkdown`; when `ok` is false, read `error.code` and `error.details` and do not treat the response as document content.
+
+`get_doc` requires `versionToken` whenever `offset > 0`. Start with `offset` omitted or `0`, keep the returned `versionToken` and `readId`, and continue with `offset: nextOffset` plus that same `versionToken`, target and `readId` until `nextOffset` is null. If a continuation fails with `INVALID_INPUT` / `Continuation requires versionToken`, retry it with the `versionToken` from the first chunk. If that token was not kept, or the read fails with `VERSION_CONFLICT`, restart from `offset: 0` and use the new token. The same rule applies to each `get_docs` item with a nonzero offset.
+
+If a read already returned the whole body (`nextOffset` null) but the terminal or tool output only displayed part of it, do not call `get_doc` again or re-read with `offset`. Use the result you already have: inspect the saved tool output or result file, or write the returned JSON to a file and read the needed part from it.
+
 ## Manual archival and restoration
 
 For a global or linked item, use [the global workflow](global.md), including its audience and version checks. Archive or restore it with `mutate_shared_content` action `status`. Use `unshare` to remove the global designation.

@@ -10,6 +10,9 @@ export function cliError(error, command) {
     if (command === 'context' && (option === '--rules' || option === '--known-rules')) {
       return input(`${option} is not valid for context. Run call --rules --root ROOT --client HOST --session-id UUID separately.`);
     }
+    if (option === '--batch' && command !== 'context') {
+      return input(`--batch is not valid for ${/^[a-z-]{1,32}$/.test(command ?? '') ? command : 'this command'}. Batch questions use: foundocs context --root ROOT --client HOST --brief --batch -- "Q1" "Q2".`);
+    }
     return input(`Unknown option${option ? ' ' + option : ''}. See foundocs --help.`);
   }
   if (error?.code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') {
