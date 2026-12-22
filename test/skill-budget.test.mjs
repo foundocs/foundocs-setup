@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { encode } from 'gpt-tokenizer';
 import { instructions } from '../src/setup.mjs';
 import { dirname, join } from 'node:path';
 import { clientSkillRoots, skillAssets, experimentalSearch } from '../src/skill-assets.mjs';
@@ -18,13 +19,12 @@ test('installed entry covers normal rules without the exception guide', () => {
     assert.match(configuration, /Subagents.*asBot.*client-scoped/);
     assert.match(configuration, /firstAuthorBot.*omitted.*get_episode_revisions/);
     assert.match(entry, /get_rules_index.*rootRules.*get_docs.*cursors.*null descriptions/);
-    assert.match(entry, /report_retrieval_evaluations.*taskId.*retrievalId.*requestId/);
     assert.match(entry, /explicit user request/);
     assert.match(entry, /weak keyword.*--standard/);
     // Byte ceilings catch accidental inlining without a tokenizer at installation time.
     for (const [file, budget] of Object.entries({
       'SKILL.md': 2200,
-      'references/lookup.md': 2400,
+      'references/lookup.md': 3000,
       'references/documents.md': 3700,
       '../foundocs-capture-episode/SKILL.md': 1750,
       '../foundocs-capture-knowledge/SKILL.md': 1500,
@@ -80,23 +80,39 @@ function checkReadPolicy(text, name) {
   assert.match(text, /readEvaluationPolicy from get_rules_index.*overrides? static .*read evaluation rules in skills, AGENTS\.md and tool descriptions/, name);
 }
 
-test('both lookup guides apply the server mode before listing or reporting reads', () => {
-  for (const preview of [false, true]) {
+for (const preview of [false, true]) {
+  const layout = preview ? 'experimental' : 'standard';
+  test(`LBR-12: ${layout} skill batches reads according to server policy and input schema`, () => {
     const assets = new Map(skillAssets('codex', preview).map(({ name, content }) => [name, content]));
     const base = '.agents/skills/foundocs/';
     const entry = assets.get(base + 'SKILL.md');
     const lookup = assets.get(base + 'references/lookup.md');
-    const layout = preview ? 'experimental' : 'standard';
+    assert.ok(encode(entry).length <= (preview ? 520 : 700), 'entry token budget');
+    assert.ok(encode(lookup).length <= (preview ? 650 : 1150), 'lookup token budget');
     checkReadPolicy(entry, layout);
     checkReadPolicy(lookup, layout);
+    for (const text of [entry, lookup]) {
+      assert.match(text, /Never evaluate per read during exploration/);
+      assert.doesNotMatch(text, /\ball`?\s*\(default\)/i);
+    }
+    assert.match(entry, /report_retrieval_evaluations once at task end/);
     assert.match(lookup, /Always evaluate when the user explicitly asks/);
-    assert.match(lookup, /`all` \(default\).*each delivered read.*beneficial or not_beneficial/);
+    assert.match(lookup, /`all`.*each delivered read you can judge.*beneficial or not_beneficial/);
     assert.match(lookup, /`helpful_only`.*only reads that helped as beneficial.*others unrated/);
     assert.match(lookup, /`off`.*skip list_pending_retrievals and evaluation submissions/);
     assert.ok(lookup.indexOf('readEvaluationPolicy') < lookup.indexOf('list_pending_retrievals'));
-    assert.match(lookup, /report_retrieval_evaluations.*taskId/);
-  }
-});
+    assert.match(lookup, /At task end, submit one batch.*input schema.*report_retrieval_evaluations.*taskId/);
+    const modern = lookup.split('\n').find(line => line.startsWith('- New server'));
+    const legacy = lookup.split('\n').find(line => line.startsWith('- Legacy server'));
+    assert.match(modern, /path\/contentId and top-level compact.*taskId.*one top-level batch requestId.*compact: true/);
+    assert.match(modern, /verdict.*either path or contentId/);
+    assert.match(modern, /Omit reason.*short reason.*not_beneficial.*corrections/);
+    assert.match(modern, /list_pending_retrievals only to recover IDs after reconnecting/);
+    assert.match(legacy, /no path\/contentId or compact.*list_pending_retrievals.*then report_retrieval_evaluations/);
+    assert.match(legacy, /retrievalId, fresh UUID requestId, verdict and reason per item/);
+    assert.match(lookup, /Retry uncertain responses with the same batch requestId and payload/);
+  });
+}
 
 function checkPolicy(text, name) {
   const rule = text.replaceAll('`', '').replace(/\s+/g, ' ');
