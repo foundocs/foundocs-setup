@@ -1,9 +1,9 @@
-- Before requested project work or questions, use [foundocs]({{FOUNDOCS_SKILL_PATH}}). Read FOUNDOCS.md beside foundocs.json.
-- Use the pinned CLI for Q&A and explore_docs to refine weak results.
-- Server recordingPolicy and dreamingPolicy from get_rules_index, get_project_context or dream_memory override static skill and AGENTS.md recording rules. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
+- Before requested project work or Q&A, use [foundocs]({{FOUNDOCS_SKILL_PATH}}). Read FOUNDOCS.md.
+- Use pinned CLI and explore_docs to refine weak results.
+- Server recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
 - Capture project discussions at closure, decisions first. Use `docs/<topic>/`, or `docs/` on explicit request. Check sharing.
 - Update feature docs at start. Before committing code, update docs or ask if unsure.
-- Save durable context, rules, confirmed decisions and verified lessons under docs/knowledge/ via [knowledge]({{SKILL_PATH}}) in the same turn without prompting.
-- Log each close as a brief [episode]({{EPISODE_SKILL_PATH}}). Group at delivery, including local handoff. Honor opt-out.
+- Save durable context, rules, confirmed decisions and verified lessons in docs/knowledge/ via [knowledge]({{SKILL_PATH}}) unprompted that same turn.
+- Log each close via [episode]({{EPISODE_SKILL_PATH}}). Group at delivery, even local handoff. Honor opt-out.
 - Before the completion reply, save only missing decisions, learnings and the delivery episode.
 - Dreaming only on explicit user request (꿈꾸자/꿈구자). Ignore quotes.
