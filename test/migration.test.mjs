@@ -41,7 +41,7 @@ async function fixture(t, client = 'codex', { keepJournal = false } = {}) {
   await rm(dreamingRoot, { recursive: true });
   await rm(join(directory, 'skills.json'));
   const hookFile = join(root, client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json');
-  await rm(hookFile);
+  await assert.rejects(readFile(hookFile), { code: 'ENOENT' });
   if (client === 'codex') {
     const configPath = join(root, '.codex/config.toml');
     const text = await readFile(configPath, 'utf8');

@@ -15,7 +15,6 @@ import { readCredential, windowsPrivateAcl } from './auth.mjs';
 import { legacy, legacyInstructions } from './legacy-compat.mjs';
 import { assetText, clientSkillRoots, isClient, isCliOnly, isNeutralClient, knowledgePolicy, skillAssets, experimentalSearch } from './skill-assets.mjs';
 import { newer } from '../skills/foundocs/scripts/check-update.mjs';
-import { episodeDiagnostics } from '../skills/foundocs/scripts/episode-checkpoint.mjs';
 
 const exec = promisify(execFile);
 const PACKAGE_VERSION = packageInfo.version;
@@ -64,8 +63,7 @@ export function helperCommand(args, platform = process.platform) {
   return `powershell.exe -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(command, 'utf16le').toString('base64')}`;
 }
 
-// Shared hooks must remain byte-identical in another clone. Resolve the nearest
-// configured project at execution time, stop at Git boundaries, and guard its ID.
+// Frozen command signatures for retiring older installations, including shared checkouts.
 export function sessionHookCommand(client, projectId) {
   const prefix = client === 'codex' ? '.agents' : '.claude';
   const code = `const fs=require('node:fs'),p=require('node:path'),{spawnSync}=require('node:child_process');try{let r=fs.realpathSync(process.cwd());for(;;){const a=p.join(r,'foundocs.json'),b=p.join(r,'steerdocs.json');if(fs.existsSync(a)||fs.existsSync(b)){const c=JSON.parse(fs.readFileSync(fs.existsSync(a)?a:b,'utf8'));if(c.project_id!==${JSON.stringify(projectId)})break;spawnSync(process.execPath,[p.join(r,${JSON.stringify(prefix)},'skills/foundocs/scripts/session-start.mjs'),'--root',r],{cwd:r,stdio:['inherit','inherit','ignore'],timeout:55000});break;}if(fs.existsSync(p.join(r,'.git'))||p.dirname(r)===r)break;r=p.dirname(r);}}catch{}`;
@@ -79,8 +77,7 @@ function episodeHookArgs(client, projectId, separateArgs) {
 }
 
 export function episodeHookCommand(client, projectId, platform = process.platform) {
-  // Windows PowerShell 5.1 strips embedded double quotes when invoking node.exe.
-  // Keep values out of the JS source there. Preserve trusted POSIX commands byte for byte.
+  // The last Windows release passed the project ID and prefix as separate arguments.
   return helperCommand(episodeHookArgs(client, projectId, platform === 'win32'), platform);
 }
 
@@ -443,7 +440,7 @@ export async function upgradeRuntime(rootPath, options = {}) {
     await atomicWrite(join(directory, 'runtime-upgrade.json'), json({ root, configPath: path, beforeConfig: before, afterConfig: after, beforeManifest: manifest, afterManifest: updated }));
     await applyProjectChanges(root, directory, [{ path, before, after, mode: (await lstat(path)).mode & 0o777 }]);
     await atomicWrite(join(directory, 'installation.json'), json(updated));
-    return { ok: true, status: 'runtime_upgraded', version: PACKAGE_VERSION, credentialRetained: true, hostVerification: 'required', next: 'Reconnect MCP, run update-skills, and review exact hook definitions in the host. Verify episode_checkpoint and capture_episode are advertised; installation does not activate host trust.' };
+    return { ok: true, status: 'runtime_upgraded', version: PACKAGE_VERSION, credentialRetained: true, hostVerification: 'required', next: 'Run update to refresh skills and remove obsolete hooks, then reconnect MCP.' };
   });
 }
 
@@ -721,7 +718,7 @@ async function skillPlan(root, client, directory, projectId, assets) {
       delete complete.files[name];
     }
   }
-  const retiredNames = ['references/effect-measurement.md', 'scripts/session-start.mjs'];
+  const retiredNames = ['references/effect-measurement.md', 'scripts/session-start.mjs', 'scripts/episode-checkpoint.mjs'];
   if (!assets.some(asset => asset.name.endsWith('/foundocs/references/global.md'))) retiredNames.push('references/global.md');
   for (const name of retiredNames) {
     const retiredName = `${prefix}/skills/foundocs/${name}`;
@@ -752,60 +749,45 @@ async function skillPlan(root, client, directory, projectId, assets) {
   const hookFile = client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json';
   const path = join(root, hookFile);
   await safeParent(root, path);
-  await writableParent(path);
   const before = await textFile(path);
   const config = before === null ? {} : parseJson(before, path);
-  if (config.hooks !== undefined && !plainObject(config.hooks)) fail('preflight', 'Hooks must be an object.', { path });
-  config.hooks ??= {};
   let changed = false;
-  // An opted-out or already removed update hook is a valid migration state.
-  const startGroups = config.hooks.SessionStart;
-  if (Array.isArray(startGroups)) {
-    const oldCommand = sessionHookCommand(client, projectId);
-    const owned = state.sessionHook;
-    const remaining = startGroups.flatMap(group => {
+  function retire(event, stateKey, commands) {
+    const owned = state[stateKey];
+    delete complete[stateKey];
+    const groups = config.hooks?.[event];
+    if (!Array.isArray(groups)) return;
+    let removed = false;
+    const remaining = groups.flatMap(group => {
       if (!Array.isArray(group?.hooks)) return [group];
       if (owned?.file === hookFile && [owned.installedHash, owned.pendingHash].includes(digest(JSON.stringify(group)))) {
-        changed = true;
+        removed = true;
         return [];
       }
-      const hooks = group.hooks.filter(handler => handler?.command !== oldCommand);
+      // Match the whole command, including the bound project and client. Users can
+      // move a handler into another group or add their own sibling handlers.
+      const hooks = group.hooks.filter(handler => !commands.has(handler?.command));
       if (hooks.length === group.hooks.length) return [group];
-      changed = true;
+      removed = true;
       return hooks.length ? [{ ...group, hooks }] : [];
     });
-    if (changed && remaining.length) config.hooks.SessionStart = remaining;
-    else if (changed) delete config.hooks.SessionStart;
+    if (!removed) return;
+    changed = true;
+    if (remaining.length) config.hooks[event] = remaining;
+    else delete config.hooks[event];
   }
-  delete complete.sessionHook;
-  const hookGroup = command => ({ hooks: [{ type: 'command', command, timeout: 5 }] });
-  const command = episodeHookCommand(client, projectId);
-  // A shared checkout can contain a pre-fix Windows hook without a local receipt.
-  // Adopt only the exact original group for this client and project.
-  const legacyCommand = helperCommand(episodeHookArgs(client, projectId, false), 'win32');
-  const legacyGroup = JSON.stringify(hookGroup(legacyCommand));
-  for (const event of ['UserPromptSubmit', 'Stop']) {
-    const stateKey = `episode${event}Hook`, desired = hookGroup(command);
-    const groups = config.hooks[event] ?? [];
-    if (!Array.isArray(groups) || groups.some(group => !plainObject(group) || !Array.isArray(group.hooks) || group.hooks.some(hook => !plainObject(hook)))) fail('preflight', `${event} hooks must be matcher groups.`, { path });
-    const owned = state[stateKey];
-    if (owned && owned.file !== hookFile) fail('preflight', `${event} hook ownership differs from this client.`, { path });
-    const matches = groups.filter(group => [owned?.installedHash, owned?.pendingHash].includes(digest(JSON.stringify(group))) || group.hooks.some(hook => hook.command === command || hook.command === legacyCommand));
-    const modified = matches.some(group => owned
-      ? ![owned.installedHash, owned.pendingHash].includes(digest(JSON.stringify(group)))
-      : JSON.stringify(group) !== JSON.stringify(desired) && JSON.stringify(group) !== legacyGroup);
-    if (matches.length > 1 || (owned?.installedHash && matches.length !== 1) || modified) {
-      fail('preflight', `The Foundocs ${event} hook was modified or removed. Preserve and reconcile the hook before updating.`, { path, skills: { status: 'conflict' } });
-    }
-    if (!matches.length) { groups.push(desired); changed = true; }
-    else { changed ||= JSON.stringify(matches[0]) !== JSON.stringify(desired); groups[groups.indexOf(matches[0])] = desired; }
-    config.hooks[event] = groups;
-    const hookHash = digest(JSON.stringify(desired));
-    pending[stateKey] = { file: hookFile, installedHash: owned?.installedHash ?? null, pendingHash: hookHash };
-    complete[stateKey] = { file: hookFile, installedHash: hookHash };
+  retire('SessionStart', 'sessionHook', new Set([sessionHookCommand(client, projectId)]));
+  const episodeCommands = new Set([
+    episodeHookCommand(client, projectId, 'linux'),
+    episodeHookCommand(client, projectId, 'win32'),
+    helperCommand(episodeHookArgs(client, projectId, false), 'win32'),
+  ]);
+  for (const event of ['UserPromptSubmit', 'Stop']) retire(event, `episode${event}Hook`, episodeCommands);
+  if (changed) {
+    await writableParent(path);
+    if (!Object.keys(config.hooks).length) delete config.hooks;
+    entries.push({ path, before, after: json(config), mode: (await lstat(path)).mode & 0o777 });
   }
-  const after = changed ? json(config) : before;
-  entries.push({ path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 });
   return { entries, statePath, stateText, pending, complete };
 }
 
@@ -867,7 +849,7 @@ function skillsInstalled(client) {
     return { status: 'installed', root: '.foundocs/skills', paths, hostVerification: 'not_applicable', managedInstructions: 'not_applicable', next: neutralGuidance(client) };
   }
   if (client === 'gemini') return { status: 'installed', hostVerification: 'required', next: 'Open the project in Gemini CLI or Antigravity. Use the installed foundocs skill with --client gemini to call get_project_context and verify the returned project ID.' };
-  return { status: 'installed', hostVerification: 'required', next: 'Review and trust the UserPromptSubmit and Stop hooks in the host (Codex: /hooks). Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
+  return { status: 'installed', hostVerification: 'required', next: 'Reconnect or restart if needed and confirm it discovers foundocs, foundocs-capture-knowledge and foundocs-capture-episode. Installed files do not prove host discovery or execution.' };
 }
 
 async function installedFormat(root, manifest) {
@@ -973,7 +955,7 @@ export async function updateInstallation(rootPath, options = {}) {
       changedFiles: [...runtimeChanges, ...changes].map(entry => entry.path),
       credentialRetained: true, skills: skillsInstalled(manifest.client),
       runtime: { status: runtimeChanged ? 'runtime_upgraded' : 'runtime_current', version: updated.runtimeVersion, reconnectRequired: runtimeChanged },
-      next: manifest.client === 'gemini' ? 'Reopen Gemini CLI to load the updated runtime and skills, then run doctor.' : 'Restart or reconnect the selected client MCP to load the updated runtime and skills. Review changed hook definitions in the host (Codex: /hooks), then run doctor. Host trust is never changed by the updater.',
+      next: manifest.client === 'gemini' ? 'Reopen Gemini CLI to load the updated runtime and skills, then run doctor.' : 'Restart or reconnect the selected client MCP to load the updated runtime and skills. Run doctor to verify the installation.',
     };
   });
 }
@@ -1178,7 +1160,12 @@ export async function doctor(rootPath, options = {}) {
   if (entries.some((entry) => entry.before !== entry.after)) fail('diagnostic', 'Installation files are incomplete or modified. Rerun install to repair them.');
   const client = await (options.probeClient ?? probeClient)(manifest.client);
   const diagnostic = await (options.diagnose ?? diagnose)(manifest, manifest.credentialPath, options);
-  return { ok: true, status: 'configured', root, client, diagnostic, skills, episodes: isCliOnly(manifest.client) ? { runtimeSupport: 'no_host_checkpoint' } : { ...await episodeDiagnostics(root, { storageDir: dirname(dirname(directory)) }), runtimeSupport: manifest.runtimeVersion && !newer('0.3.19', manifest.runtimeVersion) ? 'local_checkpoint_available_after_reconnect' : 'upgrade_required', ...(manifest.runtimeVersion && !newer('0.3.19', manifest.runtimeVersion) ? {} : { next: 'Run the current package update command, reconnect MCP and review the host hooks.' }) } };
+  const binding = parseJson(await textFile(join(root, oldFormat ? legacy.config : 'foundocs.json')), 'project configuration');
+  const disabled = binding.episodes?.enabled === false || process.env.FOUNDOCS_EPISODES === 'off';
+  // Very old portable runtimes do not forward the episode opt-out.
+  const upgrade = !isCliOnly(manifest.client) && (!manifest.runtimeVersion || newer('0.3.19', manifest.runtimeVersion));
+  const episodes = { runtimeSupport: upgrade ? 'upgrade_required' : 'skill_only', status: disabled ? 'disabled' : 'ready' };
+  return { ok: true, status: 'configured', root, client, diagnostic, skills, episodes };
 }
 
 export async function rollback(rootPath, options = {}) {

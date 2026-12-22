@@ -3,7 +3,6 @@ import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { episodeCheckpoint } from '../../foundocs/scripts/episode-checkpoint.mjs';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const dispositions = new Set(['created', 'updated', 'corrected', 'unchanged', 'deferred', 'skipped']);
@@ -19,11 +18,12 @@ export async function recordEpisode({ root, client, storage, input, submit }) {
   const projectId = config.project_id;
   if (!capture || typeof capture !== 'object' || Array.isArray(capture) ||
       (capture.project_id !== undefined && capture.project_id !== projectId)) throw new Error('Invalid capture for the bound project.');
-  const local = (op, args) => episodeCheckpoint(op, root, { checkpoint, ...args }, { projectId, client, storageDir: storage });
-  let payload;
+  let payload, resume;
   if (checkpoint !== undefined || slot !== undefined) {
     if (typeof checkpoint !== 'string' || !checkpoint || typeof slot !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(slot)) throw new Error('Supply the trusted checkpoint and a stable slot together.');
-    const prepared = await local('prepare', { slot, capture });
+    const { legacyEpisode } = await import('../../../src/legacy-episode.mjs');
+    resume = confirmed => legacyEpisode({ root, storage, client, projectId, input }, confirmed);
+    const prepared = await resume();
     if (prepared.status !== 'prepared') return prepared;
     payload = prepared.payload;
   } else {
@@ -33,8 +33,8 @@ export async function recordEpisode({ root, client, storage, input, submit }) {
 
   const result = await submit(payload);
   if (!dispositions.has(result?.disposition) || !uuid.test(result?.candidate?.id)) throw new Error('Unconfirmed capture response. Preserve the original input for recovery.');
-  if (checkpoint) {
-    const ack = await local('ack', { requestId: payload.requestId, result });
+  if (resume) {
+    const ack = await resume({ requestId: payload.requestId, disposition: result.disposition });
     if (ack.status !== 'acknowledged') return { status: 'ack_pending', disposition: result.disposition, requestId: payload.requestId };
   }
   return { status: 'confirmed', disposition: result.disposition, episode: result.episode ?? null };

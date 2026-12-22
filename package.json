@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.13",
+  "version": "0.7.14",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Scope bot profiles per root and client, guide new and legacy users through bot profile setup, and show the first bot author on episodes."
+    "summary": "Record episodes through skills alone and remove managed Codex and Claude episode hooks on update."
   },
   "type": "module",
   "bin": {
@@ -26,7 +26,7 @@
     "build": "node build.mjs",
     "prepack": "node build.mjs",
     "test": "node build.mjs && node --test test/*.test.mjs",
-    "typecheck": "node --check eval/evaluate-trace.mjs && node --check eval/product-archive-check.mjs && node --check src/cli.mjs && node --check src/initial-import.mjs && node --check src/setup.mjs && node --check src/auth.mjs && node --check src/bridge.mjs && node --check src/legacy-compat.mjs && node --check src/skill-assets.mjs && node --check src/runtime.mjs && node --check skills/foundocs/scripts/check-update.mjs && node --check src/effect-core.mjs && node --check src/effect-storage.mjs && node --check src/effect-runner.mjs && node --check src/effect-watchdog.mjs && node --check src/effect-codex.mjs && node --check src/effect-codex-worker.mjs && node --check src/effect-codex-tools.mjs && node --check skills/foundocs/scripts/episode-checkpoint.mjs && node --check eval/episode-host-check.mjs && node --check eval/episode-host-run.mjs && node --check eval/episode-api-check.mjs && node --check src/dream-sessions.mjs && node --check src/dream-transcripts.mjs"
+    "typecheck": "node --check eval/evaluate-trace.mjs && node --check eval/product-archive-check.mjs && node --check src/cli.mjs && node --check src/initial-import.mjs && node --check src/setup.mjs && node --check src/auth.mjs && node --check src/bridge.mjs && node --check src/legacy-compat.mjs && node --check src/skill-assets.mjs && node --check src/runtime.mjs && node --check skills/foundocs/scripts/check-update.mjs && node --check src/effect-core.mjs && node --check src/effect-storage.mjs && node --check src/effect-runner.mjs && node --check src/effect-watchdog.mjs && node --check src/effect-codex.mjs && node --check src/effect-codex-worker.mjs && node --check src/effect-codex-tools.mjs && node --check src/legacy-episode.mjs && node --check eval/episode-host-check.mjs && node --check eval/episode-host-run.mjs && node --check eval/episode-api-check.mjs && node --check src/dream-sessions.mjs && node --check src/dream-transcripts.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.3.1",

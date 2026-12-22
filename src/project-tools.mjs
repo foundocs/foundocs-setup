@@ -253,7 +253,7 @@ export async function runToolCli(operation, args, storage) {
       catch (error) {
         if (error instanceof SetupError) throw error;
         // Parser and transport errors can include private capture text.
-        throw new SetupError('capture', 'Could not confirm this capture. Keep the original input, check the binding and use private stdin for checkpoints.');
+        throw new SetupError('capture', 'Could not confirm this capture. Keep the original input and check the binding before retrying.');
       }
       return;
     }

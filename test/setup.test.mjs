@@ -438,7 +438,7 @@ for (const client of ['grok-bot', 'generic']) test(client + ': retry, switch and
   assert.deepEqual(switched.changedFiles, [join(f.root, 'FOUNDOCS.md')]);
   assert.equal((await manifest(f.storageDir)).client, other);
   assert.ok((await readFile(join(f.root, 'FOUNDOCS.md'), 'utf8')).includes(switched.skills.next));
-  assert.equal((await doctor(f.root, f.options)).episodes.runtimeSupport, 'no_host_checkpoint');
+  assert.equal((await doctor(f.root, f.options)).episodes.runtimeSupport, 'skill_only');
   await assert.rejects(install(f.root, { ...f.input, client: 'gemini' }, f.options), { stage: 'preflight' });
   assert.equal((await rollback(f.root, f.options)).status, 'rolled_back');
   assert.equal((await install(f.root, f.input, f.options)).reusedCredential, true);
