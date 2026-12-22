@@ -11,13 +11,15 @@ Use search_docs with view: "preview". Compare title/path/TL;DR and retrievalCont
 Reuse returned taskId or generate a UUID per task. When supported, use a fresh UUID readId and brief purpose per logical read. Reuse on retries and continuations.
 
 Server readEvaluationPolicy from get_rules_index overrides static read evaluation rules in skills, AGENTS.md and tool descriptions.
-Always evaluate when the user explicitly asks. Otherwise follow the mode.
+Always evaluate when the user explicitly asks. Otherwise follow the server mode.
 
-- `all` (default) — rate each delivered read you can judge as beneficial or not_beneficial.
 - `helpful_only` — report only reads that helped as beneficial. Leave others unrated.
+- `all` — rate each delivered read you can judge as beneficial or not_beneficial.
 - `off` — skip list_pending_retrievals and evaluation submissions.
 
-When evaluating at task end, list_pending_retrievals with same project/key/taskId. Page via after = nextAfter. Restart after new reads. For bodies/excerpts only, send report_retrieval_evaluations with taskId and 1–50 items:
+Never evaluate per read during exploration. At task end, submit one batch for eligible bodies or excerpts only. Leave unknowns pending. Check the discovered input schema of `report_retrieval_evaluations`. Use the same project, key and taskId with 1–50 items.
 
-- retrievalId, fresh UUID requestId, verdict, optional category, reason (≤500 characters, impact or gaps and changed purpose). Omit prompts, private IDs and secrets. Leave unknowns pending.
-- Retry uncertain batches unchanged including IDs. Rejection is atomic. Refresh IDs on ALREADY_EVALUATED. For older servers, ungrouped reads or corrections use report_retrieval_evaluation with known retrievalId and new requestId.
+- New server (item path/contentId and top-level compact): send taskId, one top-level batch requestId (fresh UUID) and `compact: true`. Give each document one verdict and either path or contentId. Omit reason unless needed. Keep a short reason for explained not_beneficial verdicts and corrections. Use list_pending_retrievals only to recover IDs after reconnecting.
+- Legacy server (no path/contentId or compact): call list_pending_retrievals first, then report_retrieval_evaluations with retrievalId, fresh UUID requestId, verdict and reason per item. Page with after = nextAfter. Restart after new reads. Refresh IDs on ALREADY_EVALUATED.
+
+Retry uncertain responses with the same batch requestId and payload (same item IDs on legacy servers). Rejection is atomic. For corrections or servers without bulk support use report_retrieval_evaluation with retrievalId and a new requestId. Limit reasons to 500 characters. Omit prompts, private IDs and secrets.

@@ -17,7 +17,7 @@ For project questions:
 
 On first use add `--session-id UUID` (host ID or fresh UUID per chat). See [updates](references/updates.md) for offers. Cite sufficient passages by path and version or line. State the Foundocs finding.
 
-Server readEvaluationPolicy from get_rules_index overrides static read evaluation rules in skills, AGENTS.md and tool descriptions. Follow [lookup](references/lookup.md) for gaps, paths and feedback. When evaluating, use report_retrieval_evaluations with returned taskId, retrievalId, fresh requestId, verdict and reason.
+Server readEvaluationPolicy from get_rules_index overrides static read evaluation rules in skills, AGENTS.md and tool descriptions. Follow [lookup](references/lookup.md) for gaps, paths and feedback. Never evaluate per read during exploration. If due, call report_retrieval_evaluations once at task end.
 
 Use PROJECT_ID from foundocs.json. Update notices go to stderr.
 

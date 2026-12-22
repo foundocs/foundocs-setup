@@ -19,7 +19,7 @@ Without top-level experimental: true in foundocs.json use standard JSON and get_
 
 Call --rules --session-id UUID (get_rules_index). Check folders and rootRules (file/title/summary/tags) each task. Query matches. Read get_docs under docs/knowledge/rules/. For cursors, missing rootRules, null descriptions, overview or commits see [guide](references/project-work.md). Use --known-rules STAMP only with this project's rows visible (index only).
 
-Keep question. Cite verified path@version:line or #offsets. Stop when supported. Batch gaps. For weak keyword misses try --standard once. Follow [lookup](references/lookup.md) for gaps and feedback. When evaluating, use report_retrieval_evaluations (taskId, retrievalId, fresh requestId, verdict, reason).
+Keep question. Cite verified path@version:line or #offsets. Stop when supported. Batch gaps. For weak keyword misses try --standard once. Follow [lookup](references/lookup.md) for gaps and feedback. Never evaluate per read during exploration. If due, call report_retrieval_evaluations once at task end.
 
 firstAuthorBot is the v1 bot. Never infer it from actor.name (auth key). get_episode_revisions shows each bot.
 
