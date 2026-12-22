@@ -469,7 +469,7 @@ for (const client of ['grok-bot', 'generic']) test(client + ': direct skill path
   assert.equal(f.calls.exchange, 1);
 });
 
-for (const client of ['claude', 'codex']) test(client + ': update adopts only exact Windows hooks from a shared checkout', async t => {
+for (const client of ['claude', 'codex']) test(client + ': remove only exact Windows commands from a shared checkout', async t => {
   const f = await fixture(t, client);
   // The published 0.6.11 and 0.7.4 generators produce the same Windows command.
   const old = execFileSync(process.execPath, ['--input-type=module', '-e', `
@@ -485,8 +485,7 @@ for (const client of ['claude', 'codex']) test(client + ': update adopts only ex
   await writeFile(hookFile, JSON.stringify(config));
   const before = await readFile(hookFile, 'utf8');
   await install(f.root, f.input, f.options);
-  const expected = group(episodeHookCommand(client, projectId));
-  assert.deepEqual(JSON.parse(await readFile(hookFile, 'utf8')).hooks, { UserPromptSubmit: [expected], Stop: [other, expected] });
+  assert.deepEqual(JSON.parse(await readFile(hookFile, 'utf8')).hooks, { Stop: [other] });
   assert.deepEqual((await updateInstallation(f.root, offlineOptions(f))).changedFiles, []);
   assert.equal((await rollback(f.root, f.options)).ok, true);
   assert.equal(await readFile(hookFile, 'utf8'), before);
@@ -495,9 +494,10 @@ for (const client of ['claude', 'codex']) test(client + ': update adopts only ex
   const editedPath = join(edited.root, client === 'claude' ? '.claude/settings.json' : '.codex/hooks.json');
   await mkdir(dirname(editedPath));
   config.hooks.Stop[1].hooks[0].timeout = 10;
+  config.hooks.Stop.push(group(episodeHookCommand(client, projectId, 'win32')));
   await writeFile(editedPath, JSON.stringify(config));
-  await assert.rejects(install(edited.root, edited.input, edited.options), /Stop hook was modified/);
-  assert.equal(await readFile(editedPath, 'utf8'), JSON.stringify(config));
+  await install(edited.root, edited.input, edited.options);
+  assert.deepEqual(JSON.parse(await readFile(editedPath, 'utf8')).hooks, { Stop: [other] });
 });
 
 test('project updates preserve configuration, select skills locally and revert cleanly', async t => {

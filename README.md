@@ -63,7 +63,7 @@ For CLI clients, run the returned `cliPath` with `cliArgs` once to verify the co
 "/home/alex/.local/share/foundocs/setup/bin/foundocs" 0.7.13 tools --root "/work/project" --client gemini --name get_project_context
 ```
 
-The same launcher accepts `episode record --root "/work/project" --client gemini`. Follow the [capture contract](skills/foundocs-capture-episode/references/capture.md). Use `--json` only for short public input. Arguments can appear in history and process lists. Send private input and checkpoints on stdin.
+The same launcher accepts `episode record --root "/work/project" --client gemini`. Follow the [capture contract](skills/foundocs-capture-episode/references/capture.md). Use `--json` only for short public input. Arguments can appear in history and process lists. Send private input on stdin.
 
 On first project installation with `--client gemini`, `antigravityPermissions` lists optional [Antigravity Permission Grants](https://antigravity.google/docs/permissions/) for the actual launcher, private setup directory and MCP host. Review each rule separately. Command grants also cover runs outside the sandbox. The directory contains credentials and executables, and write access includes read access. Host access includes subdomains. Foundocs leaves these settings unchanged. Existing policies can still prompt.
 
@@ -177,7 +177,9 @@ The `bot_profile` tool stores a default ID under `~/.config/foundocs/bots/` for 
 
 Accept the update offered by your installed Foundocs skill. For a project installation you can also run `npx foundocs update --root "$PWD"`. This refreshes the installed skills and managed runtime pin using the existing credential. Reconnect the host when prompted.
 
-On Windows, run the update in your usual PowerShell session under the account that owns the installation. Version 0.7.6 keeps valid private permissions and changes only access rules when necessary. If an earlier update stopped at the permissions check, run `npx --yes foundocs@0.7.6 update --root "$PWD"` from the project root. Updating directly from 0.7.4 replaces the original Foundocs `UserPromptSubmit` and `Stop` commands automatically. Restart the host to reload its hooks. If you manually edited a managed hook, reconcile the change before updating. Windows still skips the private checkpoint journal. Direct episode recording remains available.
+Episode capture runs through the installed skill. Ordinary turns require no episode calls. At a discussion close or delivery, the agent checks for duplicates and submits the record with one `episode record` command.
+
+Project updates remove the previous Foundocs `UserPromptSubmit` and `Stop` handlers from Codex and Claude, preserving unrelated commands and settings. Already removed handlers need no action. Customized commands that no longer match the installer are left alone. Restart the host to clear cached hooks. On Windows, use your usual PowerShell session under the account that owns the installation.
 
 For a global installation run `npx foundocs workspace update --client CLIENT`, then use the refreshed workspace skill to relink each existing folder. Keep the original storage location if you configured one.
 

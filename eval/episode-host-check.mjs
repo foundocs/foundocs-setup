@@ -35,18 +35,20 @@ try {
     const { code } = await issued.json();
     const input = { version: 1, client, attemptId, projectId: account.projectId, workspaceId: account.workspaceId, code, exchangeUrl: `${fixture.origin}/api/setup/exchange`, mcpUrl: `${fixture.origin}/mcp` };
     await run('npm', ['install', '--prefix', root, '--no-save', '--package-lock=false', '--ignore-scripts', '--no-audit', '--no-fund', resolve(tarball)], root);
-    const cli = join(root, 'node_modules/@foundocs/foundocs-setup/src/cli.mjs');
+    const cli = join(root, 'node_modules/foundocs/src/cli.mjs');
     const installed = JSON.parse(await run(process.execPath, [cli, 'install', '--root', root], root, JSON.stringify(input)));
     assert.equal(installed.diagnostic.status, 'diagnostic_passed');
     assert.deepEqual(JSON.parse(await run(process.execPath, [cli, 'install', '--root', root], root, JSON.stringify(input))).changedFiles, []);
     const doctor = JSON.parse(await run(process.execPath, [cli, 'doctor', '--root', root], root));
     assert.equal(doctor.diagnostic.status, 'diagnostic_passed');
+    assert.equal(doctor.episodes.runtimeSupport, 'skill_only');
+    await assert.rejects(readFile(join(root, client === 'codex' ? '.codex/hooks.json' : '.claude/settings.json')), { code: 'ENOENT' });
     const prefix = client === 'codex' ? '.agents' : '.claude';
     assert.match(await readFile(join(root, prefix, 'skills/foundocs-capture-episode/SKILL.md'), 'utf8'), /^name: foundocs-capture-episode$/m);
     accounts.push({ client, account, root }); metadata.clients.push({ client, root, projectId: account.projectId });
   }
   await writeFile(process.env.FOUNDOCS_EPISODE_FIXTURE_INFO ?? '/tmp/foundocs-episode-fixture.json', JSON.stringify(metadata, null, 2), { mode: 0o600 });
-  console.log(JSON.stringify({ status: 'fixture_ready', ...metadata, instructions: 'Review/trust the generated project hooks through the host. Run ordinary tasks in the fixture. Send verify to this process to inspect real episodes, or close to stop the isolated fixture.' }));
+  console.log(JSON.stringify({ status: 'fixture_ready', ...metadata, instructions: 'Run ordinary tasks in the fixture. Send verify to this process to inspect real episodes, or close to stop the isolated fixture.' }));
   const lines = createInterface({ input: process.stdin });
   for await (const command of lines) {
     if (command === 'close') break;

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { windowsPrivateAcl } from '../src/auth.mjs';
-import { install, loadInstallation, episodeHookCommand } from '../src/setup.mjs';
+import { install, loadInstallation } from '../src/setup.mjs';
 import { episodeHookCommand as oldCommand } from 'foundocs-setup-before-rename/src/setup.mjs';
 
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
@@ -36,7 +36,7 @@ test('Windows PowerShell 5.1: update privately without SeSecurityPrivilege', { s
 
   // Seed the exact old Windows command (identical from 0.6.11 through 0.7.4)
   // and its receipts so the CLI must write both the project and private state.
-  const hooksPath = join(root, '.claude/settings.json'), hooks = await json(hooksPath);
+  const hooksPath = join(root, '.claude/settings.json'), hooks = { hooks: {} };
   const statePath = join(directory, 'skills.json'), state = await json(statePath);
   const version = manifest.runtimeVersion;
   const mcpPath = join(root, '.mcp.json'), mcp = await json(mcpPath);
@@ -44,9 +44,9 @@ test('Windows PowerShell 5.1: update privately without SeSecurityPrivilege', { s
   await writeFile(mcpPath, JSON.stringify(mcp));
   await writeFile(join(directory, 'installation.json'), JSON.stringify({ ...manifest, runtimeVersion: '0.7.4' }));
   for (const event of ['UserPromptSubmit', 'Stop']) {
-    const group = hooks.hooks[event][0];
-    group.hooks[0].command = oldCommand(client, projectId);
-    state['episode' + event + 'Hook'].installedHash = digest(JSON.stringify(group));
+    const group = { hooks: [{ type: 'command', command: oldCommand(client, projectId), timeout: 5 }] };
+    hooks.hooks[event] = [group];
+    state['episode' + event + 'Hook'] = { file: '.claude/settings.json', installedHash: digest(JSON.stringify(group)) };
   }
   await writeFile(hooksPath, JSON.stringify(hooks));
   await writeFile(statePath, JSON.stringify(state));
@@ -56,9 +56,8 @@ test('Windows PowerShell 5.1: update privately without SeSecurityPrivilege', { s
   ], { env: { ...process.env, FOUNDOCS_SETUP_HOME: storageDir }, encoding: 'utf8' }));
   assert.equal(update().credentialRetained, true);
   assert.equal((await json(mcpPath)).mcpServers.foundocs.args[1], 'foundocs@' + version);
-  for (const groups of Object.values((await json(hooksPath)).hooks)) {
-    assert.equal(groups[0].hooks[0].command, episodeHookCommand(client, projectId));
-  }
+  assert.deepEqual(await json(hooksPath), {});
+  assert.equal((await json(statePath)).episodeStopHook, undefined);
   assert.deepEqual(update().changedFiles, []);
   assert.deepEqual(await readFile(manifest.credentialPath), credential);
   await windowsPrivateAcl(join(directory, 'installation.json'));

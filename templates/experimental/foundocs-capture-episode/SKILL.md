@@ -10,8 +10,8 @@ Use current context and user language. Respect privacy, sharing limits and opt-o
 - Discussion settled, paused, changed topic or entered implementation: summarize in 1–2 sentences including open questions.
 - Delivery, including handing a running local app to the user without a PR: group implementation, tests, PR and any requested release at final handoff.
 - Standalone decision, verified discovery or material blocker: record supported outcome and remaining work.
-- Ordinary questions, edits, tests, status and turn endings alone need no capture. A trusted Stop reminder triggers one assessment only. Acknowledge skips locally.
+- Ordinary questions, edits, tests, status and turn endings alone need no episode tool calls.
 
 Search the same task/topic with stable goal and phase. Skip duplicates. Discussion close and later delivery are distinct. For work use 2–4 short blocks covering situation, choice and effect. Put artifacts and checks in evidence. Pending PR review means in progress. Completion requires verified success and no remaining work.
 
-Follow the [record contract](references/capture.md). Consult [examples](references/story.md) for writing help, [recovery](references/recovery.md) for lost responses, checkpoints, conflicts or deferred candidates and [knowledge capture](../foundocs-capture-knowledge/SKILL.md) for reusable facts.
+Follow the [record contract](references/capture.md). Consult [examples](references/story.md) for writing help, [recovery](references/recovery.md) for lost responses, conflicts or deferred candidates and [knowledge capture](../foundocs-capture-knowledge/SKILL.md) for reusable facts.
