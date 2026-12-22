@@ -97,7 +97,7 @@ globalThis.fetch = async (url, options) => {
   const issuedKeys = new Set(), authenticatedKeys = new Set();
   const serverErrors = [];
   const captures = [];
-  let advertiseRanking = false, checkOffers = false, searches = 0;
+  let advertiseFocus = false, advertiseRanking = false, checkOffers = false, searches = 0;
   const server = createServer(async (request, response) => {
     try {
       if (request.url === '/api/setup/workspaces/' + workspaceId + '/projects') {
@@ -151,13 +151,15 @@ globalThis.fetch = async (url, options) => {
         const structuredContent = { ok: true, data: { items: [], nextCursor: null } };
         result = { content: [{ type: 'text', text: JSON.stringify(structuredContent) }], structuredContent };
       }
-      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({ name, ...(advertiseRanking && name === 'explore_docs' && { description: 'evidence --ranked' }), inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] } })) };
+      else if (data.method === 'tools/list') result = { tools: ['get_project_context', 'explore_docs'].map(name => ({ name, ...(advertiseRanking && name === 'explore_docs' && { description: advertiseFocus ? 'evidence --ranked --focus' : 'evidence --ranked' }), inputSchema: { type: 'object', properties: { project_id: { type: 'string' } }, required: ['project_id'] } })) };
       else if (data.method === 'tools/call') {
         assert.equal(data.params.arguments.project_id, projectId);
         assert.ok(['get_project_context', 'explore_docs'].includes(data.params.name));
         const payload = data.params.name === 'explore_docs' ? { output: data.params.arguments.command } : { project: { id: projectId } };
         if (payload.output?.startsWith('evidence --ranked ')) {
           assert.equal(advertiseRanking, true);
+          assert.equal(payload.output.startsWith('evidence --ranked --focus '), advertiseFocus);
+          assert.equal(data.params.arguments.experimental, advertiseFocus ? true : undefined);
           Object.assign(payload, {
             output: 'Evidence: ranked matched\n' + JSON.stringify({
               path: 'docs/example.md', line: 1, score: 1, project: true, text: 'Opt-in example',
@@ -225,6 +227,7 @@ globalThis.fetch = async (url, options) => {
         const project = await openProject(process.cwd(), { client: ${JSON.stringify(client)} });
         try {
           assert.ok((await project.listTools()).tools.some(t => t.name === 'get_project_context'));
+          await assert.rejects(project.callTool('explore_docs', { experimental: true }), /disabled/);
           assert.throws(() => project.callTool('get_project_context', { project_id: 'other' }));
           const response = await project.callTool('get_project_context', { view: 'index' });
           assert.equal(response.structuredContent.data.project.id, ${JSON.stringify(projectId)});
@@ -277,6 +280,10 @@ globalThis.fetch = async (url, options) => {
         assert.equal(JSON.parse(await ask()).result.data.route, 'keyword');
         assert.deepEqual(JSON.parse(await ask('--standard', '--brief')).result, standard);
         assert.match(await ask('--brief'), /keyword\n.*example.md.*Opt-in example/);
+        advertiseFocus = true;
+        assert.match(await ask('--brief'), /keyword.*[\s\S]*Opt-in example/);
+        assert.match(await ask('--brief','--batch'), /^1 .*keyword/);
+        assert.deepEqual(JSON.parse(await ask('--standard', '--brief')).result, standard);
         assert.deepEqual(await mode('off'), { ok: true, experimental: false, changed: true });
         assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);
         for (const experimental of [false, 'true', 1, undefined]) {
@@ -284,6 +291,7 @@ globalThis.fetch = async (url, options) => {
           assert.deepEqual(JSON.parse(await ask('--compact', '--brief')).result, standard);
         }
       } finally {
+        advertiseFocus = false;
         advertiseRanking = false;
         await writeFile(bindingPath, bindingText);
       }

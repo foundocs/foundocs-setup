@@ -92,7 +92,9 @@ Workspace registrations are separate per client. Read the private workspace skil
 
 Search experiments are off by default. Keep the existing keys in the governing project's `foundocs.json` and add the top-level boolean `"experimental": true`. Strings, numbers and missing values leave the project on the standard path. Committing this file enables the setting for other checkouts with a compatible CLI. It does not enable vector indexing.
 
-With experimental mode enabled, `context --brief` can include nearby text within the existing response budget when the server supports it. Check the cited excerpts first. If a detail is missing, read just the adjacent lines or a versioned range. Older servers keep the previous response format.
+With top-level `"experimental": true`, `context --brief` automatically selects short verbatim excerpts on servers supporting focused search. This lexical mode runs only when requested and makes no vector queries. Use `--standard` to bypass it. Check the cited excerpts first. If a detail is missing, read just the adjacent lines or a versioned range. Older servers keep the previous response format.
+
+For several independent questions, use `foundocs context --root "$PWD" --client codex --brief --batch -- "Question one" "Question two"`. This requires experimental mode and a server with ranked evidence. Pass up to ten nonempty questions of up to 512 characters each. Results are numbered in order and have separate task IDs. On servers supporting concise evidence, `:summary` is document metadata. Indented line numbers refer to the preceding path and version. Use a versioned partial read for missing context.
 
 Ask your agent “experimental mode 켜줘” or “experimental mode 꺼줘”. For a read-only check, ask “experimental mode 상태 알려줘”. The CLI also accepts these commands from the project root.
 
@@ -184,3 +186,5 @@ Project updates remove the previous Foundocs `UserPromptSubmit` and `Stop` handl
 For a global installation run `npx foundocs workspace update --client CLIENT`, then use the refreshed workspace skill to relink each existing folder. Keep the original storage location if you configured one.
 
 The final `@foundocs/foundocs-setup@0.7.0` release runs the same transition when invoked under the old name.
+
+For a separate read-only search session, start `foundocs search-mcp --root ABSOLUTE_PATH --client codex`. It exposes only `search({queries})`, rechecks experimental mode for each batch and processes questions serially. Add `--focused` to this command or to `context --brief --batch` to require focused search instead of falling back on older servers. Use the normal project connection for rules, read evaluations and edits.

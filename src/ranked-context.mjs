@@ -34,6 +34,7 @@ function readRanked(data) {
       score: row.score,
       project: row.project === true,
       prose: row.prose,
+      summary: typeof row.summary === 'string' && row.summary.length <= 400 ? row.summary : undefined,
     });
   }
   return { rows, weak: header.startsWith('Evidence: ranked weak') };
@@ -457,14 +458,21 @@ function widenPassages(answer, rows, semantic) {
   }
 }
 
-export async function rankedContext({ taskId, question, read, resultBody, semantic, withContext = false }) {
-  const answer = await read('explore_docs', {
-    command: 'evidence --ranked ' + (withContext ? '--context ' : '') + JSON.stringify(question) + ' /docs',
+export async function rankedContext({ taskId, question, read, resultBody, semantic, withContext = false, focused = false }) {
+  const request = {
+    ...(focused && { experimental: true }),
+    command: 'evidence --ranked ' + (focused ? '--focus ' : withContext ? '--context ' : '') + JSON.stringify(question) + ' /docs',
     maxChars: 16000,
-  });
+  };
+  let answer = await read('explore_docs', request);
+  // A concurrent edit invalidated a read before any evidence was returned.
+  if (focused && answer.structuredContent?.error?.code === 'STALE_CURSOR') {
+    answer = await read('explore_docs', request);
+  }
   const raw = (result) => ({ taskId, result: resultBody(result) });
   const lexical = readRanked(answer.structuredContent?.data);
   if (!lexical || answer.isError || answer.structuredContent?.ok === false) return raw(answer);
+  if (focused) return focusedAnswer(taskId, lexical, question);
   let route = 'keyword';
   const rows = lexical.rows.slice();
   let translated, primary;
@@ -668,6 +676,68 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   return response;
 }
 
+// Preserve exact source spans: summaries have no body line, and body
+// fragments are contiguous substrings of the ranked line.
+function tightLine(text, keys, numeric) {
+  // A high scoring sentence can state the rule while an exception is
+  // several sentences away. Keep the authorized line intact in that case.
+  if (text.length <= 115 || /경우에만|때만|한해서|한하여|제외하고|예외|다만|하지만|반면|\b(?:only if|except|unless|however)\b/i.test(text)) return text;
+  const sentences = text.split(/(?<=[.!?。])(?=\s)/u);
+  const score = s => {
+    const lower = s.toLowerCase();
+    const terms = keys.filter(k => lower.includes(k)).length;
+    const amount = numeric && /\d/.test(s) ? 2 : 0;
+    return terms + amount + (/제외|않|단,|예외|대신|unless|except/i.test(s) ? 0.7 : 0);
+  };
+  let best = -1, excerpt = text;
+  for (let i = 0; i < sentences.length; i++) {
+    const sentence = sentences[i];
+    if (!sentence.trim()) continue;
+    const next = sentences[i+1];
+    let candidate = sentence;
+    if (next && sentence.length+next.length <= 155 &&
+        (score(sentence+next) > score(sentence) || /^(?:단,|다만|하지만|except|unless)/i.test(next.trim()))) {
+      candidate += next;
+    }
+    const value = score(candidate) / Math.sqrt(0.8+candidate.length/420);
+    if (value > best) { excerpt = candidate.trim(); best = value; }
+  }
+  return excerpt;
+}
+
+function focusedAnswer(taskId, lexical, question) {
+  const items = [];
+  const first = lexical.rows[0];
+  const keys = [...new Set([...koreanPrefixes(question), ...(question.toLowerCase().match(/[a-z0-9_]{2,}/g) ?? [])])];
+  const numeric = /몇|언제|얼마|금액|기간|주기|크기|최대|최소|상한|수치|건수|개수|how many|when/i.test(question);
+  const compound = /각각|모두|둘|차이|비교|조건|이후|\band\b/i.test(question);
+  let seen = '';
+  for (const [index, row] of lexical.rows.slice(0,3).entries()) {
+    const path = row.source.scopedPath ?? row.source.path;
+    const version = versionOf(row);
+    if (!path || !Number.isSafeInteger(version)) continue;
+    const base = {path,version,retrievalId:row.receipt?.retrievalId};
+    if (row.project && !index && row.summary && !row.text.includes(row.summary)) {
+      items.push({...base,summary:true,excerpt:row.summary});
+      seen = row.summary.toLowerCase();
+    }
+    const excerpt = row.project ? tightLine(row.text, keys, numeric) : row.text;
+    const lower = excerpt.toLowerCase();
+    if (!lower || seen.includes(lower)) continue;
+    if (row.project && index) {
+      const gain = keys.filter(k => !seen.includes(k) && lower.includes(k)).length;
+      const extraNumber = numeric && (lower.match(/\d+(?:[.,]\d+)*/g) ?? []).some(v => !seen.includes(v));
+      const same = sourcePath(first) === sourcePath(row);
+      if (index === 2 && gain < 2 && !(same && extraNumber)) continue;
+      if (!gain && !extraNumber && !(same && compound) && !lexical.weak) continue;
+      if (index === 1 && !same && !gain && seen.length > 145 && !compound) continue;
+    }
+    items.push({...base,lines:row.lines,excerpt});
+    seen += '\n' + lower;
+  }
+  return {taskId,result:{ok:true,data:{route:'keyword',grouped:true,weak:lexical.weak || !items.length,items}}};
+}
+
 export function briefContext(answer) {
   return renderBrief(answer, false);
 }
@@ -682,13 +752,17 @@ function renderBrief(answer, requireAll) {
   )
     return JSON.stringify(answer);
   // The task ID supports list_pending_retrievals without repeating UUIDs per row.
+  let lastSource;
   const line = (item) => {
-    const ref = item.lines
+    const ref = item.summary ? ':summary' : item.lines
       ? ':' +
         item.lines.split('-')[0] +
         (item.lines.split('-')[0] === item.lines.split('-')[1] ? '' : '-' + item.lines.split('-')[1])
       : '#' + item.startOffset + '-' + item.endOffset;
-    return JSON.stringify(item.path) + '@' + item.version + ref + ' ' + JSON.stringify(item.excerpt);
+    const source = JSON.stringify(item.path) + '@' + item.version;
+    const prefix = data.grouped && source === lastSource ? '  ' : source;
+    lastSource = source;
+    return prefix + ref + ' ' + JSON.stringify(item.excerpt);
   };
   let out = answer.taskId + ' ' + data.route + (data.weak ? ' weak' : '');
   for (const item of data.items) {

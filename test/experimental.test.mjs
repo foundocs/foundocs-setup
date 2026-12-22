@@ -86,3 +86,14 @@ test('standard and preview skills both map explicit mode requests to the pinned 
     }
   }
 });
+
+test('batch rejects invalid input and requires explicit experimental brief before connecting', async t => {
+  const { root, file } = await fixture(t);
+  const batch = (...args) => projectTools('context', ['--root',root,'--batch',...args],undefined,true);
+  for (const experimental of [false,'true',true]) {
+    await writeFile(file, JSON.stringify({project_id:id,experimental}));
+    if (experimental !== true) await assert.rejects(batch('--brief','one','two'),/Experimental --batch/);
+    for (const args of [['one'],['--brief'],['--brief','--standard','one'],['--brief','one','  '],['--brief',...Array(11).fill('q')],['--brief','😀'.repeat(513)]])
+      await assert.rejects(batch(...args),/Experimental --batch/);
+  }
+});

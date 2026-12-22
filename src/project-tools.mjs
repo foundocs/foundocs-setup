@@ -35,7 +35,13 @@ export async function openProject(rootPath, { client = 'codex', storageDir } = {
       if (args.project_id !== undefined && args.project_id !== binding.project_id) {
         throw new SetupError('input', 'Tool input must match the project_id in foundocs.json.');
       }
-      return session.callTool({ name, arguments: { ...args, project_id: binding.project_id } });
+      const send = () => session.callTool({ name, arguments: { ...args, project_id: binding.project_id } });
+      if (name !== 'explore_docs' || args.experimental !== true) return send();
+      return projectBinding(root).then(({ binding: current }) => {
+        if (current.project_id !== binding.project_id || !experimentalSearch(current))
+          throw new SetupError('input', 'Experimental search is disabled in this project.');
+        return send();
+      });
     },
     close: () => session.close(),
   };
@@ -46,25 +52,36 @@ function resultBody(result) {
   return result.structuredContent ?? result.content;
 }
 
-async function context(client, available, projectId, question, compact, brief) {
+async function context(client, available, projectId, question, compact, brief, decode = resultBody, focused = false) {
   const taskId = randomUUID();
   const read = (name, args) => client.callTool({ name, arguments: { project_id: projectId,
     taskId, readId: randomUUID(), purpose: 'Answer a project question', ...args } });
+  if (focused) {
+    const { rankedContext } = await import('./ranked-context.mjs');
+    return rankedContext({ taskId, question, read, resultBody: decode, focused: true });
+  }
   if (compact) {
     const { compactContext } = await import('./compact-context.mjs');
-    const response = await compactContext({ taskId, question, available, read, resultBody, brief });
+    const response = await compactContext({ taskId, question, available, read, resultBody: decode, brief });
     if (response) return response;
   }
   if (available.some(tool => tool.name === 'semantic_search_docs')) {
     const result = await read('semantic_search_docs', { query: question });
     const data = result.structuredContent?.data;
     if (result.isError || result.structuredContent?.ok === false || (data?.status === 'ready' && data.items?.length)) {
-      return { taskId, result: resultBody(result) };
+      return { taskId, result: decode(result) };
     }
   }
   if (!available.some(tool => tool.name === 'explore_docs')) throw new SetupError('input', 'Document evidence search unavailable.');
   const result = await read('explore_docs', { command: 'evidence ' + JSON.stringify(question) + ' /docs' });
-  return { taskId, result: resultBody(result) };
+  return { taskId, result: decode(result) };
+}
+
+// Share one authenticated connection and inventory, but never a task/read identity.
+export async function contextBatch(questions, lookup) {
+  const results = [];
+  for (const question of questions) results.push(await lookup(question));
+  return results;
 }
 
 async function updateNotice(client, tools, projectId, sessionId) {
@@ -113,13 +130,18 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
     allowPositionals: operation === 'context',
     options: {
       root: text, name: text, storage: text, client: text, 'session-id': text,
-      ...(operation === 'context' && { brief: flag, standard: flag }),
+      ...(operation === 'context' && { brief: flag, standard: flag, batch: flag, focused: flag }),
       ...(operation !== 'tools' && { compact: flag }),
       ...(operation === 'call' && { json: text, rules: flag, 'known-rules': text }),
     },
   });
   const { root, binding } = await projectBinding(values.root ?? '');
-  if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
+  if (values.focused && !values.batch) throw new SetupError('input','--focused requires --batch.');
+  if (values.batch) {
+    if (!experimentalSearch(binding) || !values.brief || values.standard || !renderBrief ||
+        !positionals.length || positionals.length > 10 || positionals.some(q => !q.trim() || Array.from(q).length > 512))
+      throw new SetupError('input', 'Experimental --batch requires --brief and 1–10 questions of up to 512 characters.');
+  } else if (operation === 'context' && (positionals.length !== 1 || !positionals[0].trim())) {
     throw new SetupError('input', 'Provide a project question.');
   }
   if (values.rules) {
@@ -139,6 +161,8 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
   if (operation === 'call') {
     if (!values.name) throw new SetupError('input', 'Provide --name TOOL.');
     args = await toolInput(values.json);
+    if (values.name === 'explore_docs' && args?.experimental === true && !preview)
+      throw new SetupError('input', 'Experimental search is disabled in this project.');
     if (args?.project_id !== binding.project_id) throw new SetupError('input', 'Tool input must match the project_id in foundocs.json.');
   }
   if (operation === 'onboard') {
@@ -156,8 +180,25 @@ export async function projectTools(operation, argv, defaultStorage, renderBrief 
       const ranked = preview && !values.standard && tools.some(t => t.name === 'explore_docs' &&
         typeof t.description === 'string' && t.description.includes('evidence --ranked')) &&
         Array.from(positionals[0]).length <= 512;
+      const focused = ranked && values.brief && renderBrief && tools.some(t =>
+        t.name === 'explore_docs' && t.description?.includes('evidence --ranked --focus'));
+      if (values.focused && !focused) throw new SetupError('input', 'Focused search requires server support.');
+      if (values.batch) {
+        if (!ranked) throw new SetupError('input', 'Batch context requires ranked evidence support.');
+        const { briefContext } = await import('./ranked-context.mjs');
+        const decode = result => {
+          if (result.isError || result.structuredContent?.ok === false)
+            throw new SetupError('input','Search failed. Retry the batch or use --standard for one question.');
+          return result.structuredContent ?? result.content;
+        };
+        const results = await contextBatch(positionals,
+          q => context(client, tools, binding.project_id, q, true, true, decode, focused));
+        const update = await updateNotice(client, tools, binding.project_id, values['session-id']);
+        if (update) process.stderr.write(`Foundocs update available: ${update.installedVersion} -> ${update.latestVersion}\n`);
+        return { rendered: results.map((r, i) => (i + 1) + ' ' + briefContext(r)).join('\n') };
+      }
       const [answer, update] = await Promise.all([
-        context(client, tools, binding.project_id, positionals[0], ranked, values.brief && renderBrief),
+        context(client, tools, binding.project_id, positionals[0], ranked, values.brief && renderBrief, resultBody, focused),
         updateNotice(client, tools, binding.project_id, values['session-id']),
       ]);
       if (update) answer.update = update;

@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.15",
+  "version": "0.7.16",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Guide agents to skip per-read evaluation while exploring and submit one lightweight bulk read evaluation at task end, using path/contentId, optional reason, a batch requestId and compact summaries on servers that support them, with the previous procedure on older servers."
+    "summary": "Use short, source-linked lexical excerpts for experimental brief search on supported servers. Search multiple questions serially with --batch or the optional read-only search companion."
   },
   "type": "module",
   "bin": {
