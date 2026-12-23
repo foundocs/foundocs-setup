@@ -64,11 +64,13 @@ function project(taskId, rows, route, weak) {
 
 export async function compactContext({ taskId, question, available, read, resultBody, brief = false }) {
   const supports = name => available.some(tool => tool.name === name);
-  if (available.some(t => t.name === 'explore_docs' && t.description?.includes('evidence --ranked')) &&
-      Array.from(question).length <= 512) {
-    const withContext = brief && question.trim().length > 1 &&
-      available.some(t => t.name === 'explore_docs' && t.description?.includes('evidence --ranked --context'));
-    return rankedContext({taskId,question,read,resultBody,withContext,semantic:supports('semantic_search_docs')});
+  const explorer = available.find(tool => tool.name === 'explore_docs')?.description;
+  if (explorer?.includes('evidence --ranked') && Array.from(question).length <= 512) {
+    const focused = explorer.includes('evidence --ranked --focus');
+    const withContext = !focused && brief && question.trim().length > 1 &&
+      explorer.includes('evidence --ranked --context');
+    return rankedContext({ taskId, question, read, resultBody, focused, withContext,
+      semantic: supports('semantic_search_docs') });
   }
   const words = terms(question);
   const ids = [...new Set((question.match(symbol) ?? []).map(x => x.toLowerCase()))];

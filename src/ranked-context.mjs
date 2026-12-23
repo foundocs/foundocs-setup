@@ -1,12 +1,46 @@
 import { posix } from 'node:path';
 import { withinBudget } from '../dist/brief-budget.mjs';
 
+function compactRecovery(recovery) {
+  if (!recovery) return;
+  const short = value => typeof value === 'string' && value.length > 0 && value.length <= 160;
+  const terms = Array.isArray(recovery.unmatchedTerms) ? recovery.unmatchedTerms.filter(short).slice(0, 8) : [];
+  const candidates = [];
+  if (Array.isArray(recovery.candidates)) {
+    for (const doc of recovery.candidates) {
+      if (!short(doc?.path)) continue;
+      const outline = [];
+      if (Array.isArray(doc.outline)) {
+        for (const section of doc.outline) {
+          if (short(section)) outline.push(section);
+          else {
+            const heading = section?.heading ?? section?.text ?? section?.title;
+            if (Number.isSafeInteger(section?.line) && section.line > 0 && short(heading))
+              outline.push({ line: section.line, heading });
+          }
+          if (outline.length === 4) break;
+        }
+      }
+      candidates.push({
+        path: doc.path,
+        ...(short(doc.title) && { title: doc.title }),
+        ...(outline.length && { outline }),
+      });
+      if (candidates.length === 3) break;
+    }
+  }
+  if (terms.length || candidates.length)
+    return { ...(terms.length && { unmatchedTerms: terms }), ...(candidates.length && { candidates }) };
+}
+
 // This protocol is opt-in. Old servers continue to receive plain evidence.
 function readRanked(data) {
   if (!data?.complete || !Array.isArray(data.sources)) return;
   const [header, ...lines] = data.output?.split('\n') ?? [];
   if (!/^Evidence: ranked (weak|matched)\b/.test(header)) return;
   const rows = [];
+  let tier = data.confidence;
+  let recovery = data.recovery;
   for (const line of lines) {
     if (!line) continue;
     let row;
@@ -26,18 +60,35 @@ function readRanked(data) {
     )
       return;
     const receipt = data.retrievals?.find((x) => x.contentId === source.id);
+    // The match can be inside the passage. Never infer a range from document text.
+    const citations = row.citations ?? data.citations;
+    const citation = row.endLine == null && Array.isArray(citations) && citations.find(c =>
+      c && (c.path === row.path || c.path === source.path || (row.citations && c.path == null)) &&
+      (c.version == null || c.version === versionOf({ source, receipt })) &&
+      (c.startLine ?? c.line) <= row.line && row.line <= (c.endLine ?? c.line));
+    const start = row.startLine ?? citation?.startLine ?? citation?.line ?? row.line;
+    const end = row.endLine ?? citation?.endLine ?? row.line;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || start > row.line || end < row.line)
+      return;
+    if (!rows.length) {
+      tier ??= row.confidence;
+      recovery ??= row.recovery;
+    }
     rows.push({
       source,
       receipt,
       text: row.text,
-      lines: row.line + '-' + row.line,
+      lines: start + '-' + end,
+      ranged: row.endLine != null || !!citation,
       score: row.score,
       project: row.project === true,
       prose: row.prose,
       summary: typeof row.summary === 'string' && row.summary.length <= 400 ? row.summary : undefined,
     });
   }
-  return { rows, weak: header.startsWith('Evidence: ranked weak') };
+  const confidence = ['exact', 'strong', 'partial', 'none'].includes(tier) ? tier : undefined;
+  const weak = confidence ? ['partial', 'none'].includes(confidence) : header.startsWith('Evidence: ranked weak');
+  return { rows, weak, confidence, recovery: weak ? compactRecovery(recovery) : undefined };
 }
 
 // A file name is a second signal when the first semantic match only
@@ -472,7 +523,8 @@ export async function rankedContext({ taskId, question, read, resultBody, semant
   const raw = (result) => ({ taskId, result: resultBody(result) });
   const lexical = readRanked(answer.structuredContent?.data);
   if (!lexical || answer.isError || answer.structuredContent?.ok === false) return raw(answer);
-  if (focused) return focusedAnswer(taskId, lexical, question);
+  if (focused || lexical.confidence || lexical.recovery || lexical.rows.some(row => row.ranged))
+    return focusedAnswer(taskId, lexical, question);
   let route = 'keyword';
   const rows = lexical.rows.slice();
   let translated, primary;
@@ -717,14 +769,15 @@ function focusedAnswer(taskId, lexical, question) {
     const version = versionOf(row);
     if (!path || !Number.isSafeInteger(version)) continue;
     const base = {path,version,retrievalId:row.receipt?.retrievalId};
-    if (row.project && !index && row.summary && !row.text.includes(row.summary)) {
+    const verbatim = row.ranged || lexical.confidence === 'exact' || lexical.confidence === 'strong';
+    if (!verbatim && row.project && !index && row.summary && !row.text.includes(row.summary)) {
       items.push({...base,summary:true,excerpt:row.summary});
       seen = row.summary.toLowerCase();
     }
-    const excerpt = row.project ? tightLine(row.text, keys, numeric) : row.text;
+    const excerpt = !verbatim && row.project ? tightLine(row.text, keys, numeric) : row.text;
     const lower = excerpt.toLowerCase();
     if (!lower || seen.includes(lower)) continue;
-    if (row.project && index) {
+    if (!verbatim && row.project && index) {
       const gain = keys.filter(k => !seen.includes(k) && lower.includes(k)).length;
       const extraNumber = numeric && (lower.match(/\d+(?:[.,]\d+)*/g) ?? []).some(v => !seen.includes(v));
       const same = sourcePath(first) === sourcePath(row);
@@ -735,7 +788,11 @@ function focusedAnswer(taskId, lexical, question) {
     items.push({...base,lines:row.lines,excerpt});
     seen += '\n' + lower;
   }
-  return {taskId,result:{ok:true,data:{route:'keyword',grouped:true,weak:lexical.weak || !items.length,items}}};
+  const { confidence, recovery } = lexical;
+  return { taskId, result: { ok: true, data: {
+    route: 'keyword', grouped: true, weak: lexical.weak || !items.length, items,
+    ...(confidence && { confidence }), ...(recovery && { recovery }),
+  } } };
 }
 
 export function briefContext(answer) {
@@ -765,6 +822,7 @@ function renderBrief(answer, requireAll) {
     return prefix + ref + ' ' + JSON.stringify(item.excerpt);
   };
   let out = answer.taskId + ' ' + data.route + (data.weak ? ' weak' : '');
+  if (data.confidence) out += ' ' + data.confidence;
   for (const item of data.items) {
     const next = out + '\n' + line(item);
     if (!withinBudget(next)) {
@@ -773,6 +831,16 @@ function renderBrief(answer, requireAll) {
     }
     out = next;
   }
-  if (!out.includes('\n') && !data.weak) out += ' weak';
+  if (!out.includes('\n') && (!data.weak || data.confidence === 'exact' || data.confidence === 'strong'))
+    return answer.taskId + ' ' + data.route + ' weak';
+  if (data.recovery) {
+    const { unmatchedTerms, candidates } = data.recovery;
+    const append = (label, value) => {
+      const next = out + '\n' + label + ' ' + JSON.stringify(value);
+      if (withinBudget(next)) out = next;
+    };
+    if (unmatchedTerms) append('unmatched', unmatchedTerms);
+    for (const candidate of candidates ?? []) append('candidate', candidate);
+  }
   return out;
 }

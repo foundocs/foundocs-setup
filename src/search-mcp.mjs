@@ -8,7 +8,7 @@ import metadata from '../package.json' with { type:'json' };
 
 const search = {
   name: 'search',
-  description: 'Search 1–10 independent questions in order. Indented lines use the preceding path and version. :summary is metadata.',
+  description: 'Search 1–10 independent questions in order. Cite exact/strong passages as path@version:line(-endLine). Indented lines inherit path and version. Summaries and recovery candidates are metadata.',
   annotations: {readOnlyHint:true, destructiveHint:false, idempotentHint:true, openWorldHint:false},
   inputSchema: {type:'object', additionalProperties:false, required:['queries'], properties:{
     queries:{type:'array',minItems:1,maxItems:10,items:{type:'string',minLength:1,maxLength:512}}

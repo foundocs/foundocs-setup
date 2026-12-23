@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.18",
+  "version": "0.7.19",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Point --batch on call to context --batch and document get_doc continuation versionToken and error handling."
+    "summary": "Improve experimental search evidence rendering, recovery hints, and skill guidance for zero-vector section-aware retrieval."
   },
   "type": "module",
   "bin": {

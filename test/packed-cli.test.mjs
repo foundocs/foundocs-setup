@@ -163,7 +163,9 @@ globalThis.fetch = async (url, options) => {
           Object.assign(payload, {
             output: 'Evidence: ranked matched\n' + JSON.stringify({
               path: 'docs/example.md', line: 1, score: 1, project: true, text: 'Opt-in example',
+              ...(advertiseFocus && { endLine: 2, text: 'Opt-in example\nSecond line' }),
             }) + '\n',
+            ...(advertiseFocus && { confidence: 'strong' }),
             complete: true,
             sources: [{ id: projectId, version: 1, path: '/docs/example.md', scopedPath: 'docs/example.md' }],
           });
@@ -289,7 +291,8 @@ globalThis.fetch = async (url, options) => {
         assert.deepEqual(JSON.parse(await ask('--standard', '--brief')).result, standard);
         assert.match(await ask('--brief'), /keyword\n.*example.md.*Opt-in example/);
         advertiseFocus = true;
-        assert.match(await ask('--brief'), /keyword.*[\s\S]*Opt-in example/);
+        assert.match(await ask('--brief'), /keyword strong\n"docs\/example.md"@1:1-2 "Opt-in example\\nSecond line"/);
+        assert.equal(JSON.parse(await ask('--compact')).result.data.confidence, 'strong');
         assert.match(await ask('--brief','--batch'), /^1 .*keyword/);
         assert.deepEqual(JSON.parse(await ask('--standard', '--brief')).result, standard);
         assert.deepEqual(await mode('off'), { ok: true, experimental: false, changed: true });

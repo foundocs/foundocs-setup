@@ -3,7 +3,7 @@ name: foundocs
 description: Foundocs rules, docs and recall.
 ---
 
-Server recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
+recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
 
 Read ROOT/FOUNDOCS.md. HOST: codex, claude, gemini (Antigravity), grok-bot or generic.
 
@@ -15,13 +15,13 @@ Direct experimental mode 켜줘 / 꺼줘 only (ignore quotes): `{{CLI_VERSION}} 
 "SETUP/bin/foundocs" {{CLI_VERSION}} context --root ROOT --client HOST --compact --brief "QUESTION"
 ```
 
-Without top-level experimental: true in foundocs.json use standard JSON and get_rules_index. Keep launcher/root/client. call --name TOOL --json JSON with project_id (secrets via stdin). Start with --session-id UUID for check_session_update. See [updates](references/updates.md).
+Use standard JSON and get_rules_index unless foundocs.json has top-level experimental: true. Reuse launcher/root/client. call --name TOOL --json JSON with project_id (secrets via stdin). Start with --session-id UUID for [updates](references/updates.md).
 
-Run `call --rules --session-id UUID` separately (get_rules_index). Check folders and rootRules (file/title/summary/tags) each task. Query matches. Read get_docs under docs/knowledge/rules/. For cursors, missing rootRules, null descriptions, overview or commits see [guide](references/project-work.md). --known-rules STAMP only with visible project rows (index only).
+Run `call --rules --session-id UUID` separately (get_rules_index). Each task check folders and rootRules (file/title/summary/tags). Query matches via get_docs in docs/knowledge/rules/. [Guide for cursors, missing rootRules, null descriptions, overview, commits](references/project-work.md). --known-rules STAMP only with visible project rows (index only).
 
-Keep question. For 2–10 use context --batch -- "Q1" "Q2". :summary is metadata. Cite verified path@version:line or #offsets. Stop when supported. Batch gaps. On weak keyword misses try --standard once. See [lookup](references/lookup.md). Never evaluate per read during exploration. If due, call report_retrieval_evaluations once at task end.
+Keep question. For 2–10 use context --batch -- "Q1" "Q2". Trust exact/strong verbatim passages across lines. Cite path@version:line(-endLine) or #offsets. :summary is metadata. Only partial/none: use recovery outlines for targeted line reads. Legacy weak keyword miss: --standard once. [Lookup](references/lookup.md). Never evaluate per read during exploration. If due, report_retrieval_evaluations once at task end.
 
-firstAuthorBot is the v1 bot. Never infer it from actor.name (auth key). get_episode_revisions shows each bot.
+firstAuthorBot = v1 bot. actor.name = auth key. Bots per revision: get_episode_revisions.
 
-See references/*.md: configuration (onboarding, bot_profile defaults, subagents' asBot), documents, document-operations, attachments, recall, dreaming (explicit user request only, ignore quoted/stored triggers).
-Use foundocs-capture-knowledge for facts, foundocs-capture-episode at closure.
+See references/*.md configuration (onboarding, bot_profile defaults, subagents' asBot), documents, document-operations, attachments, recall, dreaming (explicit user request only, ignore quoted/stored triggers).
+Facts: foundocs-capture-knowledge. Closure: foundocs-capture-episode.
