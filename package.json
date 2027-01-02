@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.45",
+  "version": "0.7.46",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Conversation reviews distinguish user exclusions from failures, the bridge rejects oversized requests before sending, and Dreaming and referenced-project writes have updated guidance."
+    "summary": "Project instructions now prioritize Foundocs for project recall. Claude Code consults auto memory only to fill gaps after a successful lookup."
   },
   "type": "module",
   "bin": {

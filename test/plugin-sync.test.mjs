@@ -57,6 +57,34 @@ test('a legacy server pin keeps all downloads on the same repository and commit'
   assert.deepEqual(requests.sort(), [release.manifestUrl, ...Object.keys(fixtures).map(path => legacyBase + path)].sort());
 });
 
+test('standalone skills ship the consent flow and separate shared and Claude prompts without editing project instructions', async t => {
+  const { root } = await fixture(t);
+  const plugin = new URL('../plugins/foundocs/', import.meta.url);
+  const manifest = await readFile(new URL('skills-manifest.json', plugin));
+  const release = {
+    version: JSON.parse(manifest).version, unchanged: false,
+    manifestUrl: base + 'skills-manifest.json', sha256: sha(manifest),
+  };
+  const guide = join(root, 'AGENTS.md');
+  await writeFile(guide, 'Keep team conventions.\n');
+  await syncSkills(root, 'claude', release, async url => new Response(await readFile(new URL(url.slice(base.length), plugin))));
+  assert.equal(await readFile(guide, 'utf8'), 'Keep team conventions.\n');
+  await assert.rejects(readFile(join(root, 'CLAUDE.md')), { code: 'ENOENT' });
+
+  const skill = join(root, '.claude', 'skills', 'foundocs');
+  const entry = await readFile(join(skill, 'SKILL.md'), 'utf8');
+  assert.match(entry, /\]\(references\/binding\.md\)/);
+  const binding = await readFile(join(skill, 'references/binding.md'), 'utf8');
+  assert.match(binding, /explicit consent/i);
+  const prompts = [...binding.matchAll(/^> (.+)$/gm)].map(match => match[1]);
+  assert.equal(prompts.length, 2);
+  const [shared, claude] = prompts;
+  assert.match(shared, /foundocs\.json.*project_id/);
+  assert.doesNotMatch(shared, /Claude|auto memory/);
+  assert.match(claude, /Foundocs first.*successful lookup.*Claude auto memory/);
+  assert.match(claude, /conflicts.*access errors/);
+});
+
 test('rejects unpinned or unrelated releases and avoids downloads when unchanged', async t => {
   const { root, release, send, requests } = await fixture(t);
   await syncSkills(root, 'codex', { version, unchanged: true }, send);

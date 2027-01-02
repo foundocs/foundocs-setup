@@ -42,6 +42,17 @@ try {
     assert.equal(update.ok, true)
     if (mode === 'new-install') assert.deepEqual(update.changedFiles, [])
     else assert.ok(update.changedFiles.length > 0)
+    const projectGuide = await readFile(join(root, 'AGENTS.md'), 'utf8')
+    assert.ok(projectGuide.startsWith('# Existing project instructions\n'))
+    const guide = client === 'claude' ? await readFile(join(root, 'CLAUDE.md'), 'utf8') : projectGuide
+    if (client === 'claude') {
+      assert.ok(guide.startsWith('# Existing Claude instructions\n'))
+      assert.match(guide, /@AGENTS\.md/)
+      assert.match(guide, /successful lookup leaves gaps.*Claude auto memory.*access errors/)
+    } else {
+      assert.match(guide, /built-in memory only for gaps after a successful lookup/)
+    }
+    assert.equal(guide.match(/query Foundocs first/g)?.length, 1)
     assert.equal(await readFile(configPath, 'utf8'), before)
     assert.equal(await readFile(join(recorded.directory, 'installation.json'), 'utf8'), manifestBefore)
     if (mode === 'existing-runtime-pin') assert.ok(before.includes(`@foundocs/foundocs-setup@${baselineVersion}`))

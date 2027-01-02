@@ -87,7 +87,13 @@ function persistenceHint(client) {
     : 'Save these instructions where your environment persists project instructions.';
 }
 
+const projectRecall = 'For project recall, query Foundocs first. Consult built-in memory only for gaps after a successful lookup, never to bypass access errors.';
+
 export function neutralGuidance(client) {
+  return `${preRecallGuidance(client)} ${projectRecall}`;
+}
+
+function preRecallGuidance(client) {
   return `${persistenceHint(client)} Skip Foundocs for self-contained work including routine Git. For explicit requests, relevant team rules or history, and meaningful recording, read .foundocs/skills/foundocs/SKILL.md and use --client ${client}. Check docs at feature start and before commits. Capture durable knowledge, discussion closures and deliveries per policy.`;
 }
 
@@ -115,7 +121,7 @@ async function projectGuide(root, client) {
     const before = await textFile(path);
     // Only replace an exact installer template. Team edits take precedence.
     if (before !== null && !['grok-bot', 'generic'].some(name =>
-      before === neutralGuide(name) || before === neutralGuide(name, previousNeutralGuidance))) return [];
+      before === neutralGuide(name) || before === neutralGuide(name, preRecallGuidance) || before === neutralGuide(name, previousNeutralGuidance))) return [];
     return [{ path, before, after: neutralGuide(client), mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 }];
   }
   try {
@@ -130,11 +136,15 @@ async function projectGuide(root, client) {
 
 export function instructions(client) {
   if (!client) return '## Foundocs\n\nBefore using Foundocs, read the team rules in FOUNDOCS.md beside this AGENTS.md. Read foundocs.json beside this governing AGENTS.md, validate its UUID project_id and pass it to every Foundocs call. If that exact configuration is missing or invalid, stop and ask; never search for a replacement. Run update-skills before document or knowledge work to install the Foundocs procedures.';
-  return `## Foundocs\n\n${knowledgePolicy(client)}`;
+  const policy = `## Foundocs\n\n${knowledgePolicy(client)}`;
+  return client === 'claude' ? policy : `${policy}\n- ${projectRecall}`;
 }
 
+// Project installs import AGENTS.md. Workspace links keep the entire policy in CLAUDE.md.
+const claudeRecall = 'For project knowledge, decisions and history, query Foundocs first, even when Claude auto memory is already in context. Only if a successful lookup leaves gaps, consult Claude auto memory for those gaps. Prefer Foundocs on conflicts. Never use memory to bypass missing bindings or access errors.';
+
 function claudeInstructions(configName) {
-  return `Follow @AGENTS.md here. Use ${configName} for Foundocs. Read FOUNDOCS.md before changes or review.`;
+  return `Follow @AGENTS.md here. Use ${configName} for Foundocs. Read FOUNDOCS.md before changes or review.\n\n${claudeRecall}`;
 }
 
 export function markedBlock(existing, content, oldFormat = false) {
@@ -910,7 +920,8 @@ export async function planBoundSkills(root, client, directory, assets) {
   if (!isNeutralClient(client)) {
     const path = join(root, { codex: 'AGENTS.md', claude: 'CLAUDE.md', gemini: 'GEMINI.md' }[client]);
     const before = await textFile(path);
-    const after = markedBlock(before ?? '', instructions(client));
+    const policy = instructions(client);
+    const after = markedBlock(before ?? '', client === 'claude' ? `${policy}\n- ${claudeRecall}` : policy);
     entries.push({ path, before, after, mode: before === null ? 0o644 : (await lstat(path)).mode & 0o777 });
   }
   return async () => {

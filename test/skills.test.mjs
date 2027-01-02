@@ -78,11 +78,17 @@ for (const client of ['codex', 'claude']) {
     const template = '# Foundocs\n\n<!-- Enter the guidelines to follow when using Foundocs in this project. -->\n';
     await install(f.root, f.input, f.options);
     assert.equal(await readFile(path, 'utf8'), template);
-    assert.match(await readFile(join(f.root, 'AGENTS.md'), 'utf8'), /FOUNDOCS\.md/);
-    if (client === 'claude') {
+    const shared = await readFile(join(f.root, 'AGENTS.md'), 'utf8');
+    assert.match(shared, /FOUNDOCS\.md/);
+    assert.doesNotMatch(shared, /Claude auto memory/);
+    if (client === 'codex') {
+      assert.match(shared, /query Foundocs first.*built-in memory only for gaps after a successful lookup, never to bypass access errors/);
+    } else {
+      assert.doesNotMatch(shared, /built-in memory/);
       const instructions = await readFile(join(f.root, 'CLAUDE.md'), 'utf8');
       assert.match(instructions, /@AGENTS\.md/);
       assert.match(instructions, /FOUNDOCS\.md/);
+      assert.match(instructions, /query Foundocs first.*Claude auto memory is already in context/);
     }
     await rm(path);
     await updateInstallation(f.root, offlineOptions(f));
@@ -95,6 +101,29 @@ for (const client of ['codex', 'claude']) {
     }
   });
 }
+
+test('Claude update adds Foundocs-first recall once without changing team text or opt-outs', async t => {
+  const f = await fixture(t, 'claude');
+  await install(f.root, f.input, f.options);
+  const path = join(f.root, 'CLAUDE.md');
+  const prefix = '# Team notes\r\nKeep this rule.\r\n';
+  const suffix = '\n## Local notes\nKeep these too.';
+  const old = 'Follow @AGENTS.md here. Use foundocs.json for Foundocs. Read FOUNDOCS.md before changes or review.';
+  await writeFile(path, `${prefix}<!-- foundocs:setup:start -->\n${old}\n<!-- foundocs:setup:end -->${suffix}`);
+  const config = join(f.root, 'foundocs.json');
+  const optedOut = JSON.stringify({ ...JSON.parse(await readFile(config, 'utf8')), episodes: { enabled: false } });
+  await writeFile(config, optedOut);
+  await updateInstallation(f.root, offlineOptions(f));
+  const updated = await readFile(path, 'utf8');
+  assert.ok(updated.startsWith(prefix) && updated.endsWith(suffix));
+  assert.match(updated, /@AGENTS\.md.*foundocs\.json/);
+  assert.match(updated, /query Foundocs first.*Only if a successful lookup leaves gaps, consult Claude auto memory/);
+  assert.match(updated, /Prefer Foundocs on conflicts.*Never use memory to bypass missing bindings or access errors/);
+  assert.equal(updated.match(/query Foundocs first/g).length, 1);
+  await updateInstallation(f.root, offlineOptions(f));
+  assert.equal(await readFile(path, 'utf8'), updated);
+  assert.equal(await readFile(config, 'utf8'), optedOut);
+});
 
 test('AC-26: both clients install the same English skill and references with resolvable instruction links', async t => {
   const contents = [];
@@ -434,6 +463,7 @@ for (const client of ['codex', 'claude']) test(`${client}: update replaces a ver
   assert.ok(after.startsWith(originalAgents));
   assert.ok(after.endsWith(suffix));
   assert.ok(after.length < before.length / 4);
+  if (client === 'codex') assert.match(after, /query Foundocs first.*built-in memory only for gaps/);
   assert.equal(after.split('<!-- foundocs:setup:start -->').length, 2);
   assert.deepEqual(await snapshot(saved.protectedPaths), protectedBefore);
   assert.deepEqual((await updateSkills(f.root, offlineOptions(f))).changedFiles, []);
@@ -450,6 +480,7 @@ for (const client of ['grok-bot', 'generic']) test(client + ': direct skill path
   const text = await readFile(guide, 'utf8');
   assert.ok(text.includes(skills.next));
   assert.match(skills.next, /Skip Foundocs for self-contained work.*team rules.*Capture durable knowledge/);
+  assert.match(skills.next, /query Foundocs first.*built-in memory only for gaps/);
   if (client === 'grok-bot') assert.match(skills.next, /Grok Bot.*AGENTS.md.*memory or skill/);
   else {
     assert.doesNotMatch(skills.next, /AGENTS.md|Grok Bot/);
@@ -464,6 +495,10 @@ for (const client of ['grok-bot', 'generic']) test(client + ': direct skill path
   await rm(skill);
   await assert.rejects(doctor(f.root, f.options), { stage: 'skills' });
   assert.deepEqual((await updateInstallation(f.root, offlineOptions(f))).changedFiles, [skill]);
+  const preRecall = text.replace(/ For project recall,[^\n]+/, '');
+  await writeFile(guide, preRecall);
+  assert.deepEqual((await updateInstallation(f.root, offlineOptions(f))).changedFiles, [guide]);
+  assert.equal(await readFile(guide, 'utf8'), text);
   const previous = text.replace(/Skip Foundocs[^\n]+/, `Follow them for all future work in this project. Read the skill files directly under .foundocs/skills/ and run the CLI with --client ${client}. Check Foundocs documents before starting project work. Record decisions and reusable learnings. Record one episode when a discussion concludes or work is delivered.`);
   assert.notEqual(previous, text);
   await writeFile(guide, previous);

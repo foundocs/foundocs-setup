@@ -82,7 +82,7 @@
         }
       },
       "publication": {
-        "release_notes": "Standalone skill downloads now accept pinned releases from foundocs/agent-kit and remain compatible with the previous repository name."
+        "release_notes": "Ask before saving project instructions. Claude Code checks Foundocs before consulting auto memory. Pinned downloads support both agent-kit and the former repository name."
       }
     }
   }

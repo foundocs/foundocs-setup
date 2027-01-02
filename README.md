@@ -34,6 +34,10 @@ Run `claude` in the project folder to start Claude Code. In an open session, run
 
 Start a new chat in the intended project folder. Ask “Connect this folder to Foundocs.” Complete the sign-in and choose the workspaces this client can access. Pick a project or explicitly confirm creation of a private one. The plugin verifies access and saves the project ID in that folder's `foundocs.json`. No token goes in the repository. To use a different project for another folder, select it there. Without file access your selection lasts for the chat.
 
+After checking the connection, the agent asks before adding or updating the active project instructions. You can decline and keep using the connection. To revisit this step, ask “Check the Foundocs connection in this folder.” A login or project listing alone leaves project files unchanged.
+
+For project knowledge, decisions and history, Claude Code checks Foundocs first. It uses auto memory only for missing details after a successful lookup. A missing project binding or an access error needs to be resolved first. This instruction also ships with the npm installer. It does not disable Claude’s built-in auto memory.
+
 These are repository marketplaces. Approval and publication in third-party public directories are separate. See [plugin setup, verification and release](plugins/README.md). If your project already has a managed CLI installation, keep using it or follow its rollback instructions before switching integrations. Avoid two competing Foundocs connections for the same folder.
 
 ## npm installer
