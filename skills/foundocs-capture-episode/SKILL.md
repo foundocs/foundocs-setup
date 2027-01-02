@@ -7,7 +7,7 @@ description: Record a closed project discussion, meaningful work delivery, stand
 
 Server recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. `episodes.enabled=false` in `foundocs.json` or `FOUNDOCS_EPISODES=off` always disables episodes, even if the server allows them.
 
-Use the user's language and current task context. Honor privacy requests and project sharing boundaries.
+Use the user's language and current task context. Honor privacy requests and project sharing boundaries. In automatic summaries, keep only supported details needed to resume work, understand a decision or avoid a repeated mistake. Apply corrections first. Separate proposed actions, verified results and open questions.
 
 | What happened? | When to record |
 | --- | --- |

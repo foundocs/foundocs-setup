@@ -47,6 +47,8 @@ When the candidate schema advertises resolution and Document conflict review is 
 
 ## Document review stages 2–7
 
+For every frozen target, even without a conflict, check each claim for both lasting value and factual support. What future decision or recovery depends on it? What does the source establish for this scope and time? Apply the same checks to new memories and pass them to reviewers. Stay within the selected scope and read limits.
+
 Use these 1-based numbers when explaining stages or reporting progress. The server retains stable API IDs for existing runs: the recent conversation review is display stage 1, recorded at begin; display stages 2, 3, 4, 5, 6, 7 map to API IDs 3, 4, 5, 6, 7, 8 respectively. Use the API IDs in checkpoint `stage` and candidate `stages`; preserve IDs from saved runs.
 
 - **2 — Memory Consolidation:** Distinguish byte-identical, same-scope duplicates from similar assertions. Assess topical placement using the folder review below, including knowledge still stored directly under a category root. Submit justified moves through the permitted Dreaming path; related links do not replace folder organization. Differences in environment, exceptions, provenance, metadata, or applicability disqualify automatic duplicate linking. A semantic merge is a reviewed rewrite; preserve every unique condition and source.

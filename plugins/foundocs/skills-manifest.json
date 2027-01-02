@@ -1,10 +1,10 @@
 {
-  "version": "0.2.2",
+  "version": "0.2.3",
   "files": [
     {
       "path": "skills/foundocs-capture-episode/SKILL.md",
-      "sha256": "2ada3550e2afdc6b63131a88863f960f8b6b87023eeb21d7dab8fec22f1d4d05",
-      "bytes": 2329
+      "sha256": "fb5167514721d3c4e7d5855cfc77ad37d76749963d2ee9eed5d1846919e9eb39",
+      "bytes": 2544
     },
     {
       "path": "skills/foundocs-capture-episode/references/capture.md",
@@ -23,8 +23,8 @@
     },
     {
       "path": "skills/foundocs-capture-knowledge/SKILL.md",
-      "sha256": "d70841535d203fb92adc9a93f518982dc7daae867047adc8b7e6ec43e733beed",
-      "bytes": 2845
+      "sha256": "f1a734591ae3589f9da7c9e7024008c7e66e9dbd53ac52b2f66ec8eef3b7305a",
+      "bytes": 3163
     },
     {
       "path": "skills/foundocs-capture-knowledge/references/writing-guide.md",
@@ -63,18 +63,18 @@
     },
     {
       "path": "skills/foundocs/references/documents.md",
-      "sha256": "77756fb3ab6fdaf493aac46d0d48e4aeef10ebb3d624838800b06e924ea50642",
-      "bytes": 12923
+      "sha256": "186ec96d30a2f7538850d8d72e4c45c28b8c6587abbd855096322ed846096cbe",
+      "bytes": 13078
     },
     {
       "path": "skills/foundocs/references/dream-archive.md",
-      "sha256": "46730068c6a6de9cbde31023eb90f2e2d11eaab28e4fa7585ea265e3df7812af",
-      "bytes": 7552
+      "sha256": "729c311d6a37c9bf785b78bd3b62908604f7c58d09e5cc19e94fe5a323b602bd",
+      "bytes": 7913
     },
     {
       "path": "skills/foundocs/references/dream-conversations.md",
-      "sha256": "ac8c64d4cf3341a9d21d27596729a482483cfd7885b49d55ec9d81addadbfec3",
-      "bytes": 9300
+      "sha256": "10e20344e98c27a5d0e2b99e167e3351ade7fcdff49f0b59e054a11a0e54a92c",
+      "bytes": 10249
     },
     {
       "path": "skills/foundocs/references/dream-global.md",
@@ -98,8 +98,8 @@
     },
     {
       "path": "skills/foundocs/references/dreaming.md",
-      "sha256": "1124eb3d9daf2247e3bc50a5ec1015babe292a0b41eb5966e91195f54dd651dd",
-      "bytes": 20202
+      "sha256": "57961a1452e589e3fbc79cc8145b20a598e9fbdb014f5ea614993999f04be9df",
+      "bytes": 20532
     },
     {
       "path": "skills/foundocs/references/global.md",

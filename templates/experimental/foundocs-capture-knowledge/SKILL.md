@@ -5,12 +5,12 @@ description: Save project rules, decisions and verified learnings.
 
 Server recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
 
-Capture supported facts this turn. Skip questions, tentative ideas, one-offs, progress alone, secrets and transcripts.
+This turn, auto-capture only supported claims that change future work or prevent mistakes. Apply corrections and withdrawals first. Skip questions, guesses, one-offs, progress, secrets and transcripts.
 
-- rules: lasting instructions or preferences
-- decisions: confirmed choices
-- learnings: user-stated project context or verified reusable findings, including mistakes with known cause and correction
+- rules: lasting instructions/preferences
+- decisions: confirmed choices only
+- learnings: attributed project context or verified lessons (mistake, cause, fix)
 
-State source, scope and verification. Use [Foundocs](../foundocs/SKILL.md) search_docs narrowly. Read likely matches. Use [lookup](../foundocs/references/lookup.md) for gaps. Skip duplicates. Merge at observed version or create under docs/knowledge/<category>/, reusing topic folders. Keep unrelated text. Revise in place. Resolve conflicts where supported.
+Cite source and scope. Verify implementation, release and impact separately. Search via [Foundocs](../foundocs/SKILL.md) search_docs. Read matches. [Gaps](../foundocs/references/lookup.md). Skip duplicates. Merge at observed version or create under docs/knowledge/<category>/, reusing topic folders. Preserve unrelated text. Resolve proven conflicts in place.
 
-Follow the [writing guide](references/writing-guide.md) and require [global approval](../foundocs/references/global.md) for shared items and linked originals. Retry uncertain writes with the same request ID and payload. Verify success or report the blocker. Check only omissions before delivery. Log deliveries via [episode capture](../foundocs-capture-episode/SKILL.md).
+Follow the [writing guide](references/writing-guide.md) and require [global approval](../foundocs/references/global.md) for shared items and linked originals. Retry uncertain writes with the same request ID and payload. Verify or report failure. Check for omissions. Log via [episode capture](../foundocs-capture-episode/SKILL.md).

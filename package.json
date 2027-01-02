@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.46",
+  "version": "0.7.47",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Project instructions now prioritize Foundocs for project recall. Claude Code consults auto memory only to fill gaps after a successful lookup."
+    "summary": "Dreaming and automatic capture now check lasting value and factual support. Archive proposals preserve unique knowledge and still require approval."
   },
   "type": "module",
   "bin": {

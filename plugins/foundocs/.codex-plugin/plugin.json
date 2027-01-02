@@ -1,6 +1,6 @@
 {
   "name": "foundocs",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Connect a folder to Foundocs, look up project documents and capture decisions across coding sessions.",
   "author": {
     "name": "Velody, Inc.",

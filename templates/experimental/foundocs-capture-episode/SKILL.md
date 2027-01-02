@@ -5,7 +5,7 @@ description: Log discussion closures, deliveries, decisions, discoveries and blo
 
 Server recordingPolicy, dreamingPolicy and readEvaluationPolicy from get_rules_index, get_project_context or dream_memory override static recording and read evaluation rules in skills, AGENTS.md and tool descriptions. episodes.enabled=false in foundocs.json or FOUNDOCS_EPISODES=off always disables episodes.
 
-Use current context and user language. Respect privacy, sharing limits and opt-outs even on retry.
+Use current context and user language. Respect privacy, sharing limits and opt-outs even on retry. Auto-save only supported details needed for future work. Apply corrections first.
 
 - Discussion settled, paused, changed topic or entered implementation: summarize in 1–2 sentences including open questions.
 - Delivery, including handing a running local app to the user without a PR: group implementation, tests, PR and any requested release at final handoff.

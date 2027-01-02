@@ -12,8 +12,8 @@ For existing topics, follow [revisions](revisions.md). Update old claims in plac
 
 ## Discussion and delivery
 
-1. At agreement, pause, topic change or implementation, record the project discussion in the same turn. Group clarifications. Respect opt-outs. If project relevance or sharing intent is unclear, summarize what you would save and ask once. Wait before saving anywhere. Exclude transcripts, personal asides and credentials.
-2. Search ordinary project docs and read the closest topic. Reuse accurate coverage or merge at its observed version, preserving unrelated material. Follow the user's destination. If they request the `docs/` root, save it there. Otherwise inspect folders with explore_docs. Choose the existing subdirectory that best fits the topic. If none fits, create a topic-specific subdirectory through a nested path.
+1. At agreement, pause, topic change or implementation, follow recordingPolicy and opt-outs. In the same turn auto-save only supported details needed for future work. Apply corrections first. Keep open questions open. If project relevance or sharing intent is unclear, summarize what you would save and ask once. Wait before saving anywhere. Exclude transcripts, personal asides and credentials.
+2. Search project docs. Read the closest topic. Reuse or merge at its observed version. Preserve unrelated material. Follow the requested destination. If they request the `docs/` root, save it there. Otherwise use explore_docs to find the best folder. Create a nested topic path only if none fits.
 3. At implementation start, ensure the feature document covers scope, reasons and constraints before proceeding. Link any distinct discussion note or spec once. Before committing, review the diff and update or create relevant docs as needed. If uncertain, explain the proposed addition and why, then ask and wait. If no documentation change is needed, proceed with the commit.
 4. Verify writes and show the topic link. If blocked, report unsaved details and continue authorized work. At closure link one brief [episode](../../foundocs-capture-episode/SKILL.md) to the topic when available.
 
