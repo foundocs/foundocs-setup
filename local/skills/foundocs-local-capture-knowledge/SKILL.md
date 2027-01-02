@@ -7,7 +7,7 @@ description: Save verified rules and decisions.
 
 For {{CLIENT}} use only `foundocs_local` with `project_id` `{{PROJECT_ID}}`. Follow [the local binding](../foundocs-local/SKILL.md). Require canWrite. Honor the user's privacy choices, project rules and any recordingPolicy. Never transfer these records to Cloud or another project.
 
-Capture only supported facts worth reusing. Skip speculation, progress reports and one-off requests. Keep the user's language. Omit sensitive data, transcripts and installation details.
+For automatic capture, keep only supported claims that change future work or prevent mistakes. Apply corrections and withdrawals first. Separate proposed details from confirmed choices and verify implementation, release and impact separately. Skip speculation, progress reports and one-off requests. Keep the user's language. Omit sensitive data, transcripts and installation details.
 
 - **Rules** — A durable instruction, where it applies and known exceptions go under `docs/knowledge/rules/`.
 - **Decisions** — A confirmed choice, why it was made and consequences go under `docs/knowledge/decisions/`. Distinguish adoption from implementation or release.
