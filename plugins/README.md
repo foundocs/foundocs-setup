@@ -7,6 +7,8 @@ The [two host catalogs](../README.md#codex-and-claude-code-plugins) both install
 After installation, open a new chat and ask which Foundocs projects you can access. Use the host's normal sign-in prompt. On the consent page review the workspace scope, permissions and optional author profile. Credentials stay with the host. Do not paste tokens into chat.
 
 - Ask “Connect this folder to Foundocs.” Select an existing project, or confirm a new private project's name and workspace.
+- After verification, confirm whether to add the suggested project instructions. Codex uses `AGENTS.md`. Claude Code keeps the active project instructions, including an existing `AGENTS.md` when it already loads that file. Check that the agent reports the file it verified. Declining keeps the connection.
+- With only an OAuth MCP connection, a file-capable host can request the same prompt using `get_skills` with `instructions_for` set to `claude` or `codex`. This returns text for the host to review and apply with your consent. It does not install skills or edit files.
 - Ask “Show me the project overview.” Compare the returned name and ID with the selection. The folder's `foundocs.json` stores the selected project ID. Reopen in a fresh chat to check persistence.
 - In another folder select a different project. Reopen the first one. Each overview should still belong to that folder. Missing or invalid bindings require clarification before project reads and writes.
 - To move to another project ask to switch. To stop access at the source, revoke the grant in **Connected apps** in Foundocs account settings. Remove the plugin using the host's plugin manager. Neither action deletes any project documents.
@@ -47,7 +49,7 @@ The host check needs Codex and Claude Code installed. It runs isolated local cat
 
 Change the version in [plugin.json](foundocs/plugin.json) for each release, including skill changes. Regenerate both compatibility manifests, shared references and the SHA-256 inventory via the build commands above. Keep plugin-specific binding, connection and helper guidance under [skills](foundocs/skills). Other generated references come from the installer's corresponding skills. Review generated diffs and run the complete npm tests before publishing.
 
-Release the catalog commit to the public setup repository first. Pin the full public commit and matching skills-manifest.json digest in the service before enabling standalone downloads. Avoid a moving branch in download URLs. Never use an npm release tag for a plugin-only change.
+Release the catalog commit to [foundocs/agent-kit](https://github.com/foundocs/agent-kit) first. Pin the full public commit and matching skills-manifest.json digest in the service before enabling standalone downloads. Avoid a moving branch in download URLs. Never use an npm release tag for a plugin-only change.
 
 ## Public directory review
 

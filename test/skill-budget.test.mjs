@@ -177,7 +177,8 @@ function checkPolicy(text, name) {
 test('the managed prompt gates all Foundocs work before loading policy details', () => {
   for (const client of Object.keys(clientSkillRoots)) {
     const block = instructions(client);
-    assert.ok(encode(block).length <= 185, client);
+    // Claude keeps recall in CLAUDE.md. Other hosts add one 28-token fallback rule.
+    assert.ok(encode(block).length <= (client === 'claude' ? 185 : 213), client);
     assert.match(block, /^## Foundocs\s+- Skip Foundocs for self-contained work.*No setup, calls or logging/);
     assert.match(block, /Information only.*get_doc or search directly.*Skip rules, overview and updates unless requested.*Stop when answered/);
     assert.match(block, /server policies and local opt-outs/);

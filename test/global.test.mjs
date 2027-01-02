@@ -128,6 +128,13 @@ for (const client of ['codex', 'claude', 'gemini']) {
     assert.equal(await readFile(teamGuide, 'utf8'), '# Foundocs\n\n<!-- Enter the guidelines to follow when using Foundocs in this project. -->\n');
     await writeFile(teamGuide, 'Our own rules\r\n');
     assert.match(guidance, /Skip Foundocs for self-contained work/);
+    if (client === 'claude') {
+      assert.match(guidance, /query Foundocs first.*successful lookup leaves gaps, consult Claude auto memory/);
+      assert.doesNotMatch(guidance, /@AGENTS\.md/);
+    } else {
+      assert.doesNotMatch(guidance, /Claude auto memory/);
+      assert.match(guidance, /query Foundocs first.*built-in memory only for gaps after a successful lookup/);
+    }
     assert.match(guidance, /Capture substantive discussions at closure.*episode.*local handoff/);
     for (const name of ['foundocs', 'foundocs-capture-knowledge', 'foundocs-capture-episode']) {
       const relative = `${prefix}/skills/${name}/SKILL.md`;

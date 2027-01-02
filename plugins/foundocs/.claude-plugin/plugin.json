@@ -1,13 +1,13 @@
 {
   "name": "foundocs",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Connect a folder to Foundocs, look up project documents and capture decisions across coding sessions.",
   "author": {
     "name": "Velody, Inc.",
     "url": "https://foundocs.com"
   },
   "homepage": "https://foundocs.com/",
-  "repository": "https://github.com/foundocs/foundocs-setup",
+  "repository": "https://github.com/foundocs/agent-kit",
   "keywords": [
     "documentation",
     "knowledge",
