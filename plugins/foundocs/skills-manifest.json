@@ -43,8 +43,8 @@
     },
     {
       "path": "skills/foundocs/references/attachments.md",
-      "sha256": "0c85bdbaf26442cc6a363214cba2ac8192bb8b4935163b40a6d12c4ed9e2c9c6",
-      "bytes": 1624
+      "sha256": "43bb9d9a927459eababf92d9565beb6c7d395f62b8c475db32799f5acf9ee47e",
+      "bytes": 1768
     },
     {
       "path": "skills/foundocs/references/binding.md",
@@ -58,13 +58,13 @@
     },
     {
       "path": "skills/foundocs/references/document-operations.md",
-      "sha256": "5e8b7ea71ce8f4dbedbc116b3c07cce4ef12c3992d03ef8b2410ab6156e8a261",
-      "bytes": 6815
+      "sha256": "282764e60eb7a3f7fa39b58978a218363fd2e2bf0af1d3490e086bcf148b2534",
+      "bytes": 7789
     },
     {
       "path": "skills/foundocs/references/documents.md",
-      "sha256": "60bfcb75496cae63e6f8bc2660fdd471610264fb1c8f6e56497df6f3da214750",
-      "bytes": 12823
+      "sha256": "77756fb3ab6fdaf493aac46d0d48e4aeef10ebb3d624838800b06e924ea50642",
+      "bytes": 12923
     },
     {
       "path": "skills/foundocs/references/dream-archive.md",
@@ -73,8 +73,8 @@
     },
     {
       "path": "skills/foundocs/references/dream-conversations.md",
-      "sha256": "77dcaca7a707e1e95dbcf46ce6936c8df6d1925ee3dc49edd0b3e5317e273de9",
-      "bytes": 9168
+      "sha256": "ac8c64d4cf3341a9d21d27596729a482483cfd7885b49d55ec9d81addadbfec3",
+      "bytes": 9300
     },
     {
       "path": "skills/foundocs/references/dream-global.md",
@@ -88,18 +88,18 @@
     },
     {
       "path": "skills/foundocs/references/dream-moves.md",
-      "sha256": "7030c1abb4150284c11b3da2d692aa85a18a5d792dd1cef94a07bfec3846407a",
-      "bytes": 2979
+      "sha256": "2c09a7a32de879b63b22f07339592d360239fbaac34de3ac3e8cdced2f6ecf65",
+      "bytes": 3205
     },
     {
       "path": "skills/foundocs/references/dream-retrieval.md",
-      "sha256": "e88f6e6af1251f1073c63587fc5775d2615b88af127cf954a5a8829bd905d253",
-      "bytes": 6336
+      "sha256": "e90fa702c4550fffb9fe1e15c3a5fd6640d4c03b69ee50a1452460f89cb20885",
+      "bytes": 8459
     },
     {
       "path": "skills/foundocs/references/dreaming.md",
-      "sha256": "bcefdcb17b9d1e5b30c647347dfbb4f2518775df49638a2d4b40ed963a6b085e",
-      "bytes": 19867
+      "sha256": "1124eb3d9daf2247e3bc50a5ec1015babe292a0b41eb5966e91195f54dd651dd",
+      "bytes": 20202
     },
     {
       "path": "skills/foundocs/references/global.md",
@@ -148,8 +148,8 @@
     },
     {
       "path": "skills/foundocs/scripts/shared.mjs",
-      "sha256": "aa2cf883581660f1392ad0919985761da316102e242dc4bb8d35395239a52932",
-      "bytes": 31116
+      "sha256": "11db5f93974abd050801e978ec5991984e06fb0f1a11b1609346898dfa66c53c",
+      "bytes": 31340
     },
     {
       "path": "skills/foundocs/scripts/sync-skills.mjs",

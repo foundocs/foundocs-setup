@@ -9,6 +9,38 @@
 
 Before a concrete proposal, if get_dream advertises historyContentId, request only {project_id, historyContentId} for the affected document. Follow nextCursor as cursor for that ID. Reuse matching receipts, then fetch relevant runId/changeId details. Older servers use relevant history pages. Avoid a history call for every inspected target. Missing or restricted history is not proof that a proposal is new.
 
+## Batch verification
+
+Check `dream_memory` submit `verification.items` by candidateId. `verified:false` means no accessible saved candidate. Require `verified:true` and `match:true` before reusing saved hashes as a baseline. Inspect `contentMatch` and `evidenceMatch` separately on mismatch. Follow returned `normalization` for lowercase SHA-256 of UTF-8 JSON.stringify arrays in input order. Convert CRLF/CR to LF, preserve Markdown whitespace in mutation bodies (null if absent), and JS-trim evidence strings, including retrieval and conversation evidence.
+
+When `get_dreams` is advertised, run page collection and verification in one script. This JavaScript example uses an MCP helper `call(name,args)` returning checked envelope data (throw on outer error), the submit receipt and a local `needsFullText` predicate. Review status, revision, target versionToken, before/after previews and up to two evidence excerpts. Only return exceptions to the model.
+
+```js
+const base = {project_id, runId}, expected = new Map(), exceptions = [], requests = []
+for (const v of receipt.verification.items) {
+  if (!v.verified || !v.match) exceptions.push(v)
+  else expected.set(v.changeId, {contentHash:v.contentHash, evidenceHash:v.evidenceHash})
+}
+let changeOffset = 0
+do {
+  const page = await call("get_dream", {...base, changeOffset})
+  for (const {id:changeId} of page.changes)
+    requests.push({changeId, expected:expected.get(changeId)})
+  changeOffset = page.changeNextOffset
+} while (changeOffset != null)
+for (let i = 0; i < requests.length; i += 50) {
+  const items = requests.slice(i, i + 50)
+  const batch = await call("get_dreams", {...base, items})
+  for (const {index, ok, data, error} of batch.items) {
+    if (!ok) exceptions.push({changeId:items[index].changeId, error})
+    else if (data.match === false || needsFullText(data)) exceptions.push(data)
+  }
+}
+return exceptions
+```
+
+Without `expected`, previews include hashes but no match flags. Use [paged get_dream detail](dreaming.md#large-reports-and-continuation) only for exceptions requiring accessible full text or for relevant changes on older servers.
+
 ## Retrieval context for future reads
 
 Only when the run enables retrievalContext, follow these steps.

@@ -33,7 +33,7 @@ If enabled, complete retrieval staging in the same guide before finish, includin
 
 detailsTruncated means omitted fields are unknown. Use run.targetTotal and run.inspectedCount. Follow run.targetNextOffset via get_dream {project_id,runId,targetOffset} and changeNextOffset via {project_id,runId,changeOffset} until null. Compact writes return counts and at most five submitted receipts, no inventory. Reuse the inventory from begin. For missing receipts start changeOffset at zero. Never assume omitted results failed.
 
-Before deduplication or dependencies, read relevant proposals via get_dream {project_id,runId,changeId,offset:0,length:8000}. For full run data replace changeId with detail:"run". No page/history selectors. Concatenate text in nextOffset order (Unicode code points) with unchanged versionToken until nextOffset is null. Parse JSON. Restart at zero on version conflict.
+When advertised, use [get_dreams batch verification](dream-retrieval.md#batch-verification) after submit and for proposal checks before deduplication or dependencies. For mismatches, exceptions needing detail or full-text judgment, or on older servers, read relevant proposals via get_dream {project_id,runId,changeId,offset:0,length:8000}. For full run data replace changeId with detail:"run". No page/history selectors. Concatenate text in nextOffset order (Unicode code points) with unchanged versionToken until nextOffset is null. Parse JSON. Restart at zero on version conflict.
 
 ## Find both sides before deciding
 
@@ -90,7 +90,7 @@ Before proposing or undoing any move follow [path-only checks and undo](dream-mo
 
 Supply candidateId (new UUID), stages (API IDs), title, reason, impact, targets, evidence, mutations, dependsOn (saved prerequisite IDs), alternatives and uncertainty (short string arrays), requestedDisposition (auto_candidate, review_candidate or observation). Never guess IDs. Use runId only in the envelope. Keep candidate IDs stable on retries. Each target needs {contentId,versionToken} only for ordinary unlinked project items. For shared or linked items copy every frozen scope, projectId, workspaceId, sharedLink and previousShared field exactly, never reasons, lastInspectedAt or relatedTo. Evidence adds location and a contiguous verbatim body excerpt at that version. Interpretations belong in reason or impact. Keep private reasoning out. External sources are evidence only.
 
-Use live mutation schemas. For create/update/share supply complete after:ContentInput including path. Relations require fromId, toId, relation. Archive and importance require contentId. Observations have no mutations. Bundle inseparable changes only. Make each proposal executable without this session.
+Use live mutation schemas. Every create/update/share mutation requires a complete `after` (ContentInput) with `path` and `after.reason`, even for path-only moves. A candidate-level `reason` alone triggers `INVALID_INPUT`. Relations require fromId, toId, relation. Archive and importance require contentId. Observations have no mutations. Bundle inseparable changes only. Make each proposal executable without this session.
 
 ## Saved report
 

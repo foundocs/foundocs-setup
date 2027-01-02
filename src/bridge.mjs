@@ -67,6 +67,26 @@ function advertisesRetrievalContext(schema) {
   return option?.type === 'boolean';
 }
 
+const MiB = 1024 * 1024;
+class PayloadTooLarge extends ProtocolError {}
+
+function checkPayload(name, args = {}) {
+  function check(field, value, limitBytes) {
+    if (typeof value !== 'string') return;
+    const bytes = Buffer.byteLength(value);
+    if (bytes <= limitBytes) return;
+    const tool = /^[a-z][a-z0-9_]{0,63}$/i.test(name) ? name : 'request';
+    throw new PayloadTooLarge(ProtocolErrorCode.InvalidParams,
+      `Foundocs ${tool} [PAYLOAD_TOO_LARGE]: ${field} is ${bytes} UTF-8 bytes. The limit is ${limitBytes} bytes (${limitBytes / MiB} MiB). Reduce the payload and retry. Nothing was sent.`,
+      { code: 'PAYLOAD_TOO_LARGE', field, bytes, limitBytes, retryable: false });
+  }
+  for (const field of ['artifactHtml', 'bodyMarkdown']) {
+    check(field, args[field], MiB);
+    if (name === 'update_doc') check(`changes.${field}`, args.changes?.[field], MiB);
+  }
+  check('arguments', JSON.stringify(args), 2 * MiB);
+}
+
 // Forward only a stable category and safe context, never raw remote messages or data.
 function requestError(error, name) {
   const tool = typeof name === 'string' && /^[a-z][a-z0-9_]{0,63}$/i.test(name) ? name : undefined;
@@ -204,6 +224,7 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
     }
     // A cached client may still send private data to this retired local tool.
     if (params.name === 'episode_checkpoint') throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Episode checkpoints have been retired.');
+    checkPayload(params.name, params.arguments);
     try {
       const { name, arguments: args } = params;
       await ensureConnected();
@@ -217,6 +238,7 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
       const defaults = { ...argumentDefaults?.get(name) };
       if (!indexViews.includes(args?.view)) delete defaults.includeRetrievalContext;
       const forwarded = Object.keys(defaults).length > 0 ? { ...params, arguments: { ...defaults, ...args } } : params;
+      if (forwarded !== params) checkPayload(name, forwarded.arguments);
       return await withBots(forwarded, { ...botOptions(binding), send: async data => {
         // Record which model made this change when the host runtime identifies it; otherwise keep an agent's own claim, marked as reported.
         const runtime = await detectRuntimeModel();
@@ -225,7 +247,10 @@ export async function openToolSession({ credentialPath, projectId, workspaceId, 
         return remote.callTool(model ? { ...data, _meta: { ...data._meta, 'io.foundocs/model': model } } : data);
       } });
     }
-    catch (error) { throw requestError(error, params.name); }
+    catch (error) {
+      if (error instanceof PayloadTooLarge) throw error;
+      throw requestError(error, params.name);
+    }
   }
   return { listTools, callTool, onboard, close, instructions: managedStdio && !folderProject ? projectInstructions : remote?.getInstructions() };
 }

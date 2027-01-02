@@ -171,28 +171,33 @@ for (const [status, code, retryable] of [[401, 'UNAUTHENTICATED', false], [403, 
   });
 });
 
-test('FOU-450: a closed remote connection returns safe recovery advice without retrying the write', async t => {
-  const base = await mkdtemp(join(tmpdir(), 'foundocs-disconnect-'));
+async function mockToolSession(t, onCall, tools = [], managedStdio = false) {
+  const base = await mkdtemp(join(tmpdir(), 'foundocs-session-'));
   t.after(() => rm(base, { recursive: true, force: true }));
   const credentialPath = join(base, 'private.json');
   const projectId = randomUUID(), workspaceId = randomUUID();
   await writeFile(credentialPath, JSON.stringify({ projectId, workspaceId, value: key }), { mode: 0o600 });
-  let writes = 0;
   t.mock.method(globalThis, 'fetch', async (_, init) => {
     if (init.method !== 'POST') return new Response(null, { status: 405 });
     const { id, method } = JSON.parse(init.body);
     if (method.startsWith('notifications/')) return new Response(null, { status: 202 });
-    if (method === 'tools/call') {
-      writes++;
-      throw new TypeError('fetch failed', { cause: new Error(`${credentialPath} ${key} ${privateValue}`) });
-    }
-    const result = method === 'initialize'
+    const result = method === 'tools/call' ? onCall(credentialPath)
+      : method === 'initialize'
       ? { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
-      : { tools: [] };
+      : { tools };
     return Response.json({ jsonrpc: '2.0', id, result });
   });
-  const session = await openToolSession({ credentialPath, projectId, workspaceId, mcpUrl: 'https://example.test/mcp' });
+  const session = await openToolSession({ credentialPath, projectId, workspaceId, mcpUrl: 'https://example.test/mcp', managedStdio });
   t.after(session.close);
+  return { session, projectId, base };
+}
+
+test('FOU-450: a closed remote connection returns safe recovery advice without retrying the write', async t => {
+  let writes = 0;
+  const { session, projectId, base } = await mockToolSession(t, credentialPath => {
+    writes++;
+    throw new TypeError('fetch failed', { cause: new Error(`${credentialPath} ${key} ${privateValue}`) });
+  });
   await session.listTools();
   await assert.rejects(session.callTool({ name: 'update_doc', arguments: { project_id: projectId, requestId: randomUUID() } }), error => {
     assert.equal(error.data.code, 'CONNECTION_ERROR');
@@ -411,3 +416,37 @@ for (const [options, status] of [[{ latest: '0.0.0' }, 'up_to_date'], [{ latest:
     assert.equal(await readFile(f.checks, 'utf8'), '1');
   });
 }
+
+test('stdio rejects oversized UTF-8 fields and serialized arguments before remote discovery', async t => {
+  let calls = 0;
+  const { session, projectId } = await mockToolSession(t, () => {
+    calls++;
+    return { content: [] };
+  }, [scopeTool('get_doc')], true);
+  const call = (name, args) => session.callTool({ name, arguments: { project_id: projectId, ...args } });
+  const MiB = 1024 * 1024;
+  const oversized = 'é'.repeat(MiB / 2) + 'x';
+  const overhead = Buffer.byteLength(JSON.stringify({ project_id: projectId, text: '' }));
+  const text = 'a'.repeat(2 * MiB - overhead);
+  for (const [name, args, field, limitBytes] of [
+    ['create_doc', { artifactHtml: oversized }, 'artifactHtml', MiB],
+    ['update_doc', { changes: { artifactHtml: oversized } }, 'changes.artifactHtml', MiB],
+    ['create_doc', { bodyMarkdown: oversized }, 'bodyMarkdown', MiB],
+    ['update_doc', { changes: { bodyMarkdown: oversized } }, 'changes.bodyMarkdown', MiB],
+    ['create_doc', { text: text.slice(1) + '\n' }, 'arguments', 2 * MiB],
+  ]) {
+    await assert.rejects(call(name, args), error => {
+      assert.equal(error.code, -32602);
+      assert.deepEqual(error.data, { code: 'PAYLOAD_TOO_LARGE', field, bytes: limitBytes + 1, limitBytes, retryable: false });
+      assert.ok(error.message.includes(`Foundocs ${name} [PAYLOAD_TOO_LARGE]: ${field} is ${limitBytes + 1} UTF-8 bytes`));
+      assert.ok(error.message.includes(`${limitBytes} bytes`));
+      return true;
+    });
+  }
+  assert.equal(globalThis.fetch.mock.callCount(), 0);
+  await call('create_doc', { artifactHtml: 'a'.repeat(MiB) });
+  await call('create_doc', { text });
+  // The same arguments exceed the limit once the bridge adds scope.
+  await assert.rejects(call('get_doc', { text }), error => error.code === -32602 && error.data.field === 'arguments');
+  assert.equal(calls, 2);
+});
