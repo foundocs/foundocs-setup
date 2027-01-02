@@ -1,9 +1,9 @@
 {
   "name": "foundocs",
-  "version": "0.7.43",
+  "version": "0.7.44",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
-    "summary": "Project overviews and rule lookups now include direct references on supported servers. Use call --overview to select the best available index."
+    "summary": "Conversation reviews distinguish user exclusions from failures, the bridge rejects oversized requests before sending, and Dreaming and referenced-project writes have updated guidance."
   },
   "type": "module",
   "bin": {

@@ -73,7 +73,7 @@ function page(state, after = '') {
     if (items.length && bytes + size > 40_000) break;
     bytes += size; items.push(item);
   }
-  return { scanId: state.scanId, nextBatchId: Object.keys(state.batches ?? {})[0] ?? null, coverage: state.coverage, groups: items, pendingGroups: groups.length, next: start + items.length < groups.length ? items.at(-1).id : null };
+  return { scanId: state.scanId, nextBatchId: Object.keys(state.batches ?? {})[0] ?? null, coverage: { ...state.coverage, exclusionCount: state.coverage.exclusions.length }, groups: items, pendingGroups: groups.length, next: start + items.length < groups.length ? items.at(-1).id : null };
 }
 
 // Pack whole session chunks, largest first. Never mix transcript providers or
@@ -104,7 +104,7 @@ function packBatches(chunks) {
 async function scan(options, state, persist) {
   const { now, since, host, config, home, codexHome, claudeHome } = options;
   const coverage = { since: new Date(since).toISOString(), through: new Date(now).toISOString(), host,
-    sessions: 0, preBindingMessages: 0, unprocessedMessages: 0, analyzedMessages: 0, reusedMessages: 0, failures: [] };
+    sessions: 0, preBindingMessages: 0, unprocessedMessages: 0, analyzedMessages: 0, reusedMessages: 0, failures: [], exclusions: [] };
   const bindings = new Map(), sessions = new Set();
   const known = new Set([...Object.keys(state.seen), ...Object.values(state.pending).flatMap(g => g.messages.map(m => m.id))]);
   const chunks = [];
@@ -176,8 +176,9 @@ async function handleBatch(action, input, state, config, now, persist) {
   if (!batch) throw Error('unknown_batch');
   const parts = batch.parts ?? [batch]; // also accept in-flight single-session journals
   if (action === 'defer') {
-    if (!['subagent_unavailable', 'unverified_model_output', 'batch_changed'].includes(input.reason)) throw Error('invalid_reason');
-    for (const { source, session } of parts) state.coverage.failures.push({ source, session, reason: input.reason });
+    if (!['subagent_unavailable', 'unverified_model_output', 'batch_changed', 'user_excluded'].includes(input.reason)) throw Error('invalid_reason');
+    const records = input.reason === 'user_excluded' ? state.coverage.exclusions : state.coverage.failures;
+    for (const { source, session } of parts) records.push({ source, session, reason: input.reason });
   } else {
     // Revalidate every source and every citation before advancing any receipt.
     const groups = [];
@@ -246,6 +247,7 @@ export async function dreamSessions(action, directory, input, options = {}) {
       return scan({ config, home, host: input.host, now, since, codexHome: options.codexHome ?? process.env.CODEX_HOME, claudeHome: options.claudeHome ?? process.env.CLAUDE_CONFIG_DIR }, state, persist);
     }
     if (!state.scanId || input.scanId !== state.scanId) throw Error('stale_scan');
+    state.coverage.exclusions ??= [];
     if (['batch', 'submit', 'defer'].includes(action)) return handleBatch(action, input, state, config, now, persist);
     if (action === 'page') return page(state, input.after);
     if (action !== 'ack' || !Array.isArray(input.groups) || !input.groups.length || input.groups.length > 100) throw Error('invalid_ack');

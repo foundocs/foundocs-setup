@@ -23,7 +23,7 @@ Choose the simplest presentation that makes the decision clear. Use a compact Ma
 
 ## Storage and knowledge capture
 
-- Save requested or approved documents in this project's Foundocs documents by default. Save durable user-provided project context, lasting rules and preferences, confirmed decisions and verified reusable learnings in Foundocs knowledge.
+- Save requested or approved documents in this project's Foundocs documents by default. For writes to a referenced project see [reference writes](document-operations.md#reference-writes). Save durable user-provided project context, lasting rules and preferences, confirmed decisions and verified reusable learnings in Foundocs knowledge.
 - Knowledge stays under the fixed `docs/knowledge/rules/`, `docs/knowledge/learnings/` and `docs/knowledge/decisions/` roots. Reuse related topical folders, nesting when useful; files directly under a category root remain valid. Group related items and avoid duplicate shallow folders. The folder sets the automatic category tag. A move across category roots changes it and preserves authored tags.
 - Explicit user destinations and formats take precedence. Keep specifications under the repository's existing spec conventions.
 - For a broader overview, reuse a current one or call get_project_context. Direct `get_project_context` calls use the configured `project_id`. Choose the newest advertised view from `view: "index-v3"`, `view: "index-v2"` and `view: "index"`. If an older server lacks index mode, omit `view`. Follow [project work](project-work.md) for separate rules and referenced scopedPath reads. Correct authentication and project errors before continuing.

@@ -424,3 +424,29 @@ test('a packed submission fails atomically when identical words change speaker o
     assert.equal((await f.run()).coverage.analyzedMessages, 2);
   }
 });
+
+test('user exclusions survive replay on an older journal and stay eligible next scan', async t => {
+  const f = await fixture(t);
+  for (const text of ['First', 'Second']) await f.codex([codexMessage(f.now, 'user', text)]);
+  const scan = await f.call('scan', { host: 'codex' });
+  assert.deepEqual(scan.coverage.exclusions, []);
+  const journal = join(f.storage, 'dream-sessions', f.projectId, 'review.json');
+  const state = JSON.parse(await readFile(journal, 'utf8'));
+  delete state.coverage.exclusions;
+  await writeFile(journal, JSON.stringify(state));
+
+  const input = { scanId: scan.scanId, batchId: scan.nextBatchId, reason: 'user_excluded' };
+  const report = await f.call('defer', input);
+  assert.deepEqual(report.coverage.failures, []);
+  assert.equal(report.coverage.exclusionCount, 2);
+  assert.deepEqual(report.coverage.exclusions, state.batches[input.batchId].parts.map(({ source, session }) =>
+    ({ source, session, reason: 'user_excluded' })));
+  assert.equal(report.coverage.unprocessedMessages, 2);
+  assert.equal(report.coverage.analyzedMessages, 0);
+  assert.equal(report.nextBatchId, null);
+  assert.deepEqual(await f.call('defer', input), report);
+  assert.deepEqual(await f.call('page', { scanId: scan.scanId }), report);
+  const next = await f.run();
+  assert.equal(next.coverage.analyzedMessages, 2);
+  assert.equal(next.coverage.exclusionCount, 0);
+});

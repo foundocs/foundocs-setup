@@ -6,6 +6,12 @@ For an authorized directory move of 1–50 project documents, read each target a
 
 Only when `move_docs` is absent and `move_knowledge` is advertised can a legacy server move a batch within one unchanged knowledge category using its legacy destination. If the requested batch operation is unavailable, explain its limits. Never emulate atomicity with independent writes.
 
+## Reference writes
+
+Keep `project_id` bound. Omit `targetProjectId` for current-project writes. Only when the user explicitly requests both the write and the directly referenced project, resolve its UUID from `list_project_references` (`projects[].id`). Confirm ambiguous names before writing. Reading a reference never authorizes a write.
+
+Pass that UUID as `targetProjectId` only on `create_doc` or `update_doc` when advertised. Use a project-relative path and the target document's ID and versionToken for updates. Omit `scope:"shared"`, `approval`, `expectedGlobalVersionToken` and `dreamBeginRequestId`. The server rechecks the direct reference and edit permission at write time. Indirect or removed references and insufficient access fail without changes. If unsupported or rejected, stop. Never fall back to workspace Shared or another project. Verify `projectId`, `projectSlug`, `path` and `documentUrl` against the requested destination before reporting success.
+
 ## Directory display titles
 
 Only when the connected server's advertised `create_doc` input schema includes `directoryTitles`, pass `directoryTitles: [{ directory, title }]` for all new parent directories in the same call (zero extra calls). During initial sync, include each new directory only on the first document created in it.
