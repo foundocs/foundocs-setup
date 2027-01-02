@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "foundocs",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Connect a folder to Foundocs, look up project documents and capture decisions across coding sessions.",
   "author": { "name": "Velody, Inc.", "url": "https://foundocs.com" },
   "homepage": "https://foundocs.com/",
@@ -82,7 +82,7 @@
         }
       },
       "publication": {
-        "release_notes": "Ask before saving project instructions. Claude Code checks Foundocs before consulting auto memory. Pinned downloads support both agent-kit and the former repository name."
+        "release_notes": "Dreaming and automatic capture now check lasting value and factual support. Archive proposals preserve unique knowledge and still require approval."
       }
     }
   }

@@ -1,6 +1,6 @@
 {
   "name": "foundocs-local",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "type": "module",
   "description": "Offline Foundocs Local and Self-hosted skills and MCP setup",
