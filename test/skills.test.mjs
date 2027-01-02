@@ -89,6 +89,9 @@ for (const client of ['codex', 'claude']) {
       assert.match(instructions, /@AGENTS\.md/);
       assert.match(instructions, /FOUNDOCS\.md/);
       assert.match(instructions, /query Foundocs first.*Claude auto memory is already in context/);
+      const binding = await readFile(new URL('../plugins/foundocs/skills/foundocs/references/binding.md', import.meta.url), 'utf8');
+      const pluginRecall = binding.match(/^> (For project knowledge, .+)$/m)?.[1];
+      assert.ok(pluginRecall && instructions.includes(pluginRecall), 'npm and plugin instructions must agree on Claude memory');
     }
     await rm(path);
     await updateInstallation(f.root, offlineOptions(f));
