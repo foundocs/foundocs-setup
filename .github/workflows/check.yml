@@ -18,6 +18,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm --prefix local test
   windows-hooks:
     runs-on: windows-latest
     steps:

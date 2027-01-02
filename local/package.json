@@ -1,0 +1,16 @@
+{
+  "name": "foundocs-local",
+  "version": "0.2.6",
+  "private": true,
+  "type": "module",
+  "description": "Offline Foundocs Local and Self-hosted skills and MCP setup",
+  "bin": { "foundocs-local-setup": "cli.mjs" },
+  "files": ["cli.mjs", "dist/bridge.mjs", "skills", "README.md"],
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "build": "node build-bridge.mjs",
+    "prepack": "node build-bridge.mjs",
+    "pretest": "node build-bridge.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}
