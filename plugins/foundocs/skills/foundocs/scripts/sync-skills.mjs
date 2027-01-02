@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const releaseUrl = /^https:\/\/raw\.githubusercontent\.com\/foundocs\/foundocs-setup\/[a-f0-9]{40}\/plugins\/foundocs\/skills-manifest\.json$/;
+const releaseUrl = /^https:\/\/raw\.githubusercontent\.com\/foundocs\/(?:agent-kit|foundocs-setup)\/[a-f0-9]{40}\/plugins\/foundocs\/skills-manifest\.json$/;
 const skillPath = /^skills\/(foundocs(?:-[a-z-]+)?)\/(?:SKILL\.md|references\/[a-z-]+\.md|scripts\/[a-z-]+\.mjs)$/;
 const maxBytes = 256 * 1024;
 

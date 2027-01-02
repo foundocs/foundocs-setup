@@ -82,7 +82,7 @@ const release = getSkills?.({ include_files: true });
 const sha256 = createHash('sha256').update(manifestBytes).digest('hex');
 const pinned = release?.sha256 === sha256 && release.files.length === files.length;
 const revision = sha256.slice(0,40);
-const base = 'https://raw.githubusercontent.com/foundocs/foundocs-setup/' + revision + '/plugins/foundocs/';
+const base = 'https://raw.githubusercontent.com/foundocs/agent-kit/' + revision + '/plugins/foundocs/';
 const compact = pinned ? getSkills({}) : { version, unchanged: false, manifestUrl: base + 'skills-manifest.json', sha256 };
 const fileList = pinned ? release : { ...compact, files: files.map(file => ({ ...file, url: base + file.path })) };
 const rules = { ok:true, data: { directories: [{ directory: 'ui', description: 'Interface guidelines' }],

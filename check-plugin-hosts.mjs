@@ -64,8 +64,11 @@ try {
   console.log(run('claude', '--version').trim());
   run('claude', 'plugin', 'validate', root, '--strict');
   run('claude', 'plugin', 'validate', join(root, 'plugins/foundocs'), '--strict');
-  run('claude', 'plugin', 'marketplace', 'add', root);
-  run('claude', 'plugin', 'install', name);
+  run('claude', 'plugin', 'marketplace', 'add', '--scope', 'local', root);
+  run('claude', 'plugin', 'install', '--scope', 'local', name);
+  const local = JSON.parse(readFileSync(join(home, '.claude/settings.local.json')));
+  assert.ok(local.extraKnownMarketplaces.foundocs);
+  assert.equal(local.enabledPlugins[name], true);
   const details = run('claude', 'plugin', 'details', name);
   console.log(details);
   assert.ok(details.includes('foundocs ' + version));

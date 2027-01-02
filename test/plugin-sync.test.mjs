@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { syncSkills } from '../plugins/foundocs/skills/foundocs/scripts/sync-skills.mjs';
 
 const sha = data => createHash('sha256').update(data).digest('hex');
-const base = 'https://raw.githubusercontent.com/foundocs/foundocs-setup/' + '3'.repeat(40) + '/plugins/foundocs/';
+const base = 'https://raw.githubusercontent.com/foundocs/agent-kit/' + '3'.repeat(40) + '/plugins/foundocs/';
+const legacyBase = base.replace('/agent-kit/', '/foundocs-setup/');
 const version = '0.1.0';
 const fixtures = {
   'skills/foundocs/SKILL.md': 'Foundocs 도움말',
@@ -16,13 +17,13 @@ const fixtures = {
   'skills/foundocs-initial-import/SKILL.md': 'Import',
 };
 
-async function fixture(t, modify = () => {}) {
+async function fixture(t, modify = () => {}, releaseBase = base) {
   const root = await mkdtemp(join(tmpdir(), 'plugin-sync-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const files = Object.entries(fixtures).map(([path, body]) => ({ path, bytes: Buffer.byteLength(body), sha256: sha(body) }));
   modify(files);
   const json = JSON.stringify({ version, files });
-  const release = { version, unchanged: false, manifestUrl: base + 'skills-manifest.json', sha256: sha(json) };
+  const release = { version, unchanged: false, manifestUrl: releaseBase + 'skills-manifest.json', sha256: sha(json) };
   const requests = [];
   const send = async (url, options) => {
     assert.equal(options.redirect, 'error');
@@ -30,7 +31,7 @@ async function fixture(t, modify = () => {}) {
     assert.ok(!options.headers);
     requests.push(url);
     if (url === release.manifestUrl) return new Response(json);
-    return new Response(fixtures[url.slice(base.length)]);
+    return new Response(fixtures[url.slice(releaseBase.length)]);
   };
   return { root, release, send, requests };
 }
@@ -50,10 +51,20 @@ for (const [client, host] of [['codex', '.agents'], ['claude', '.claude']]) {
   });
 }
 
-test('rejects unpinned releases and avoids downloads when unchanged', async t => {
+test('a legacy server pin keeps all downloads on the same repository and commit', async t => {
+  const { root, release, send, requests } = await fixture(t, undefined, legacyBase);
+  await syncSkills(root, 'claude', release, send);
+  assert.deepEqual(requests.sort(), [release.manifestUrl, ...Object.keys(fixtures).map(path => legacyBase + path)].sort());
+});
+
+test('rejects unpinned or unrelated releases and avoids downloads when unchanged', async t => {
   const { root, release, send, requests } = await fixture(t);
   await syncSkills(root, 'codex', { version, unchanged: true }, send);
-  for (const manifestUrl of [base.replace('3'.repeat(40), 'main'), base.replace('githubusercontent.com', 'example.org')]) {
+  for (const manifestUrl of [
+    base.replace('3'.repeat(40), 'main'), base.replace('githubusercontent.com', 'example.org'),
+    base.replace('/foundocs/', '/other/'), base.replace('/agent-kit/', '/agent-kit-fork/'),
+    legacyBase.replace('/foundocs-setup/', '/foundocs-setup-fork/'),
+  ]) {
     await assert.rejects(syncSkills(root, 'codex', { ...release, manifestUrl: manifestUrl + 'skills-manifest.json' }, send));
   }
   assert.deepEqual(requests, []);

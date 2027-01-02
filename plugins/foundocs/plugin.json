@@ -1,11 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "foundocs",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Connect a folder to Foundocs, look up project documents and capture decisions across coding sessions.",
   "author": { "name": "Velody, Inc.", "url": "https://foundocs.com" },
   "homepage": "https://foundocs.com/",
-  "repository": "https://github.com/foundocs/foundocs-setup",
+  "repository": "https://github.com/foundocs/agent-kit",
   "keywords": ["documentation", "knowledge", "decisions", "memory"],
   "extensions": {
     "com.openai": {
@@ -15,7 +15,7 @@
         "longDescription": "Find project rules, read documentation and trace earlier decisions with citations. Choose a Foundocs project for each folder. Record decisions, review changes and organize a knowledge graph with your team. Access follows your Foundocs permissions. Local file workflows require a compatible coding host.",
         "category": "Developer Tools",
         "websiteURL": "https://foundocs.com/",
-        "supportURL": "https://github.com/foundocs/foundocs-setup/issues",
+        "supportURL": "https://github.com/foundocs/agent-kit/issues",
         "privacyPolicyURL": "https://foundocs.com/privacy",
         "termsOfServiceURL": "https://foundocs.com/terms",
         "logo": "./assets/icon.png",
@@ -82,7 +82,7 @@
         }
       },
       "publication": {
-        "release_notes": "Choose a Foundocs bot profile, change an existing selection or return to personal attribution in chat."
+        "release_notes": "Standalone skill downloads now accept pinned releases from foundocs/agent-kit and remain compatible with the previous repository name."
       }
     }
   }

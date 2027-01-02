@@ -47,7 +47,7 @@ The host check needs Codex and Claude Code installed. It runs isolated local cat
 
 Change the version in [plugin.json](foundocs/plugin.json) for each release, including skill changes. Regenerate both compatibility manifests, shared references and the SHA-256 inventory via the build commands above. Keep plugin-specific binding, connection and helper guidance under [skills](foundocs/skills). Other generated references come from the installer's corresponding skills. Review generated diffs and run the complete npm tests before publishing.
 
-Release the catalog commit to the public setup repository first. Pin the full public commit and matching skills-manifest.json digest in the service before enabling standalone downloads. Avoid a moving branch in download URLs. Never use an npm release tag for a plugin-only change.
+Release the catalog commit to [foundocs/agent-kit](https://github.com/foundocs/agent-kit) first. Pin the full public commit and matching skills-manifest.json digest in the service before enabling standalone downloads. Avoid a moving branch in download URLs. Never use an npm release tag for a plugin-only change.
 
 ## Public directory review
 

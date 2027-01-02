@@ -6,25 +6,31 @@ Connect a project to Foundocs and give your coding agent access to its documents
 
 Choose the [Foundocs plugin](plugins/foundocs) to sign in through your host. It includes the remote MCP connection and four skills. Core workflows need no npm package. Local file helpers require Node.js 22.19 or later.
 
+`foundocs/agent-kit` is the GitHub repository. The install command uses `plugin@marketplace`. In the [Codex catalog](.agents/plugins/marketplace.json) and [Claude Code catalog](.claude-plugin/marketplace.json), the plugin name (`plugins[].name`) and marketplace name (top-level `name`) are both `foundocs`. That gives `foundocs@foundocs`.
+
 **Codex**
 
 ```sh
-codex plugin marketplace add foundocs/foundocs-setup
+codex plugin marketplace add foundocs/agent-kit
 codex plugin add foundocs@foundocs
 ```
 
 **Claude Code**
 
-```text
-/plugin install foundocs --marketplace foundocs/foundocs-setup
-```
-
-Or use the two CLI commands:
+To install for yourself in this project only, run these two commands from the project folder.
 
 ```sh
-claude plugin marketplace add foundocs/foundocs-setup
-claude plugin install foundocs@foundocs
+claude plugin marketplace add --scope local foundocs/agent-kit
+claude plugin install --scope local foundocs@foundocs
 ```
+
+`--scope local` saves both settings in `.claude/settings.local.json`. Run `claude plugin list` to check that `foundocs@foundocs` is enabled with local scope.
+
+To [choose another scope](https://code.claude.com/docs/en/plugins/install#choose-an-install-scope), change the flag on both commands. Use `--scope project` to share settings with your team by committing `.claude/settings.json`. Use `--scope user` (the default) for all your projects on this machine.
+
+Run `claude` in the project folder to start Claude Code. In an open session, run `/reload-plugins` to load the plugin. Use `/mcp` to check the Foundocs connection and sign in if prompted.
+
+**Connect a folder**
 
 Start a new chat in the intended project folder. Ask “Connect this folder to Foundocs.” Complete the sign-in and choose the workspaces this client can access. Pick a project or explicitly confirm creation of a private one. The plugin verifies access and saves the project ID in that folder's `foundocs.json`. No token goes in the repository. To use a different project for another folder, select it there. Without file access your selection lasts for the chat.
 
