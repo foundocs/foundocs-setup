@@ -12,6 +12,8 @@ The agent suggests a name from the exposed host profile, the operating system us
 
 ## Ask about local documents
 
+Desktop connector 0.2.7 updates the managed section in `CLAUDE.md` when you connect or the updated app syncs an existing connection. Claude Code checks the paired Foundocs Local project first, even when auto memory is already in context. It consults auto memory only for gaps after a successful lookup. Local evidence takes priority. A connection or permission error must be resolved before continuing. The connector never switches to Cloud.
+
 Ask a question in the paired checkout. The instructions let the agent call `ask_docs` with the full question immediately. The bridge supplies the verified project ID. Results include source paths, versions and line numbers. If evidence is missing, the agent can reuse the same tool directly. Pass references in `expand` to read nearby lines, or try different terms with `seen` to avoid repeats. See the [lookup guide](skills/foundocs-local/references/lookup.md) for follow-up reads and the older server workflow.
 
 The other tools still require the project ID from the installed skill. After an upgrade, reconnect MCP to load the updated tools. If the team committed an older instruction block, the installer keeps that block intact. The new skill also describes the direct question tool.

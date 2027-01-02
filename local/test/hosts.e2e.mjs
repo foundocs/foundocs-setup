@@ -180,11 +180,12 @@ test('Codex discovers four Desktop skills and uses the local MCP bridge through 
   await f.verify()
 })
 
-test('Claude Code invokes write and read with its real MCP client and a loopback model',{timeout:45000},async t=>{
+test('Claude Code loads CLAUDE.md and invokes write and read with its real MCP client and a loopback model',{timeout:45000},async t=>{
   const f=await fixture(t,'claude')
   const steps=[['create_doc',f.create],['read_compact',{project_id:f.projectId,tool:'get_doc',args:{path:f.read.path}}]]
   const seen=[]
   let found=false,readBack=false
+  let initialGuide
   const fixtureModel=createServer(async(req,res)=>{
     const chunks=[]
     for await(const c of req)chunks.push(c)
@@ -193,7 +194,14 @@ test('Claude Code invokes write and read with its real MCP client and a loopback
       res.writeHead(200,{'Content-Type':'application/json'});return res.end('{"input_tokens":10}')
     }
     const tools=body.tools??[]
-    if (tools.some(t=>t.name==='mcp__foundocs_local__create_doc'))found=true
+    if (tools.some(t=>t.name==='mcp__foundocs_local__create_doc')){
+      found=true
+      if(initialGuide===undefined){
+        const prompt=JSON.stringify([body.system,body.messages])
+        initialGuide=prompt.includes('query paired Foundocs Local first') &&
+          prompt.includes('Use auto memory only for gaps after a successful Local lookup')
+      }
+    }
     const results=body.messages.flatMap(m=>Array.isArray(m.content)?m.content.filter(c=>c.type==='tool_result'):[])
     if(results.length===2 && JSON.stringify(results.at(-1)).includes(f.text))readBack=true
     const step=steps[results.length]
@@ -224,12 +232,13 @@ test('Claude Code invokes write and read with its real MCP client and a loopback
     ANTHROPIC_API_KEY:'local-test-only', CLAUDE_CONFIG_DIR:join(f.home,'.claude'),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1', DISABLE_AUTOUPDATER:'1',ENABLE_TOOL_SEARCH:'false',
   })
-  // Bare mode ignores project skills unless we name the checkout explicitly.
-  const output=await run(process.env.CLAUDE_BIN??'claude',['--bare','--add-dir',f.root,'--setting-sources','project','--print','--strict-mcp-config','--mcp-config',join(f.root,'.mcp.json'),
-    '--allowedTools','mcp__foundocs_local__create_doc,mcp__foundocs_local__read_compact','--no-session-persistence','--output-format','stream-json','--verbose','--max-turns','4','--','/foundocs-local Verify test document'],f.settings)
+  // Normal project discovery loads CLAUDE.md. Bare mode skips these instructions.
+  const output=await run(process.env.CLAUDE_BIN??'claude',['--setting-sources','project','--print','--strict-mcp-config','--mcp-config',join(f.root,'.mcp.json'),
+    '--allowedTools','mcp__foundocs_local__create_doc,mcp__foundocs_local__read_compact','--no-session-persistence','--output-format','stream-json','--verbose','--max-turns','4','--','Verify test document'],f.settings)
   const init=output.trim().split('\n').map(line=>JSON.parse(line)).find(event=>event.type==='system'&&event.subtype==='init')
   for(const name of skillNames)assert.ok(init?.skills?.includes(name),'Missing Claude skill: '+name)
   assert.ok(found,'Missing tool discovery. '+JSON.stringify(seen)+' '+output.slice(-400))
+  assert.ok(initialGuide,'Missing CLAUDE.md recall policy in the first Claude Code request')
   assert.ok(readBack,'Missing document read. '+JSON.stringify(seen)+' '+output.slice(-400))
   await f.verify()
 })
