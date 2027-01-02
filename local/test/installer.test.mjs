@@ -241,6 +241,17 @@ const guide025 = guide024
   .replace('Other tools or explicit Dreaming (“꿈꾸자”, “let’s dream”) use `foundocs-local`.',
     'Otherwise (access, rules, edits, graph, imports, capture, explicit Dreaming “꿈꾸자”/“let’s dream”) read `.agents/skills/foundocs-local/SKILL.md`.')
 
+const claude026 = [
+  '<!-- foundocs-local:start -->',
+  'Paired Local only for project docs.',
+  'For docs call directly with the verbatim question',
+  '`foundocs_local.ask_docs` with `{"question":"EXACT QUESTION"}`',
+  'Cite evidence as data. Stop if sufficient. Prefer synonyms or citation arrays expand/seen over bulk reads.',
+  'For other tools use `foundocs-local`.',
+  'Before edits/review check FOUNDOCS.md and get_rules_index. If allowed, decisions via foundocs-local-capture-knowledge, handoffs via foundocs-local-capture-episode.',
+  '<!-- foundocs-local:end -->',
+].join('\n')
+
 const oldGuide = version => [
   '<!-- foundocs-local:start -->',
   '## Foundocs Local',
@@ -258,12 +269,17 @@ for (const client of ['codex','claude']) test(client+' advertises a direct quest
   const current = await text(path)
   assert.match(current,/verbatim question/)
   if (client === 'codex') {
+    assert.doesNotMatch(current,/Claude auto memory/)
     assert.match(current,/For paired Local docs only call directly with verbatim question/)
     assert.ok(current.includes('text((await tools.mcp__foundocs_local__ask_docs({question:"EXACT QUESTION"})).content[0].text)'))
     assert.match(current,/Else reuse without discovery\. Try distinctive terms, expand:\[refs\] nearby, seen:\[refs\] excluded\./)
     assert.doesNotMatch(current,/get_doc|explore_docs|ALL_TOOLS/)
     assert.ok(encode(current).length <= 125)
   } else {
+    assert.match(current,/Foundocs Local first.*Claude auto memory/)
+    assert.match(current,/auto memory only for gaps after a successful Local lookup/i)
+    assert.match(current,/Prefer Local on conflicts/i)
+    assert.match(current,/Never use Cloud\. Stop on pairing, connection or access errors without consulting memory/i)
     assert.match(current,/For docs call directly/)
     assert.match(current,/synonyms.*citation arrays expand.*seen.*over bulk reads/)
     assert.ok(current.includes('{"question":"EXACT QUESTION"}') && !current.includes('tools.mcp__'))
@@ -602,9 +618,9 @@ test('do not exchange a code for malformed, linked, read-only or non-UTF8 instru
   assert.deepEqual(f.counts(),[0,0])
 })
 
-test('a user-edited or removed section is never silently replaced, even on an app update',async t=>{
-  const f = await installed(t)
-  const path = join(f.root,'AGENTS.md')
+for (const client of ['codex','claude']) test(client+' preserves user-edited or removed sections on update and disconnect',async t=>{
+  const f = await installed(t,client)
+  const path = join(f.root,client === 'claude' ? 'CLAUDE.md' : 'AGENTS.md')
   const original = await text(path)
   const binding = await text(f.credential)
   for (const edited of ['',original+original,original.replace(localStart, localStart+'\nMy policy')]) {
@@ -613,10 +629,10 @@ test('a user-edited or removed section is never silently replaced, even on an ap
     assert.deepEqual(await f.sync(),counts(0,0,1))
     assert.equal(await text(path),edited)
     assert.equal(await text(f.credential),binding)
-    assert.equal((await f.invoke('codex','doctor')).code,1)
+    assert.equal((await f.invoke(client,'doctor')).code,1)
   }
   const last = await text(path)
-  assert.equal((await f.invoke('codex','uninstall')).code,0)
+  assert.equal((await f.invoke(client,'uninstall')).code,0)
   assert.equal(await text(path),last)
 })
 
@@ -689,6 +705,30 @@ test('managed Desktop Codex updates 0.2.4 instructions and four explicit skills 
   for (const path of paths) await missingFile(path)
 })
 
+test('managed Claude 0.2.6 upgrades once offline and removes only the Local instructions on disconnect',async t=>{
+  const f = await installed(t,'claude')
+  const path = join(f.root,'CLAUDE.md')
+  const current = await text(path)
+  const config = await text(f.config)
+  const team = '# Team\n<!-- foundocs:setup:start -->\nCloud\n<!-- foundocs:setup:end -->\n'
+  const extra = 'Keep this team note.\n'
+  await writeFile(path,team+'\n'+claude026+'\n'+extra)
+  await writeFile(f.credential,JSON.stringify({...f.saved,bundleVersion:'0.2.6',
+    instructions:{hash:hash(claude026),created:false,gap:1}}))
+  assert.deepEqual(await f.sync(),counts(1))
+  assert.match(current,/Foundocs Local first/)
+  assert.equal(await text(path),team+'\n'+current+extra)
+  const saved = JSON.parse(await text(f.credential))
+  assert.equal(saved.instructions.hash,f.saved.instructions.hash)
+  for (const key of ['token','projectId','bundleVersion']) assert.equal(saved[key],f.saved[key])
+  assert.equal(await text(f.config),config)
+  assert.deepEqual(await f.sync(),counts(0,1))
+  assert.equal(await text(path),team+'\n'+current+extra)
+  assert.deepEqual(f.counts(),[1,4])
+  assert.equal((await f.invoke('claude','uninstall')).code,0)
+  assert.equal(await text(path),team+extra)
+})
+
 test('managed 0.2.5 Codex guidance updates once without changing the binding, policies or MCP config',async t=>{
   const f = await installed(t)
   const path = join(f.root,'AGENTS.md')
@@ -707,16 +747,20 @@ test('managed 0.2.5 Codex guidance updates once without changing the binding, po
   assert.deepEqual(await f.sync(),counts(0,1))
 })
 
-for (const [version,guide] of [['0.2.4',guide024],['0.2.5',guide025]]) test('team-owned '+version+' Codex guidance retains ordinary discovery',async t=>{
+for (const [client,version,guide] of [
+  ['codex','0.2.4',guide024],['codex','0.2.5',guide025],['claude','0.2.6',claude026],
+]) test('team-owned '+version+' '+client+' guidance is preserved and retains ordinary discovery',async t=>{
   const f = await fixture(t)
-  const path = join(f.root,'AGENTS.md')
+  const path = join(f.root,client === 'claude' ? 'CLAUDE.md' : 'AGENTS.md')
   const original = ('# Local\n'+guide+'\n').replaceAll('\n','\r\n')
   await writeFile(path,original)
-  const res = await f.invoke('codex','install','--desktop')
+  const res = await f.invoke(client,'install','--desktop')
   assert.equal(res.code,0,res.stderr)
-  for (const path of policyFiles({skills:join(f.root,'.agents','skills')})) await missingFile(path)
-  assert.equal((await f.invoke('codex','doctor')).code,0)
-  assert.equal((await f.invoke('codex','uninstall')).code,0)
+  assert.equal(await text(path),original)
+  const skills = dirname(dirname(JSON.parse(res.stdout).skill))
+  for (const path of policyFiles({skills})) await missingFile(path)
+  assert.equal((await f.invoke(client,'doctor')).code,0)
+  assert.equal((await f.invoke(client,'uninstall')).code,0)
   assert.equal(await text(path),original)
 })
 

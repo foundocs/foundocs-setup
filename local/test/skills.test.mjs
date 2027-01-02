@@ -35,6 +35,8 @@ test('questions can start with a bound call and have a documented fallback and s
   const entry = files.get(join(root,'foundocs-local/SKILL.md'))
   const lookup = files.get(join(root,'foundocs-local/references/lookup.md'))
   assert.match(entry, /`ask_docs` with `\{"question":"EXACT QUESTION"\}`/)
+  assert.match(entry, /In Claude Code, query Local first.*auto memory only for gaps after a successful lookup/)
+  assert.match(entry, /Never use memory to bypass pairing, connection or access errors/)
   assert.match(entry, /For gaps reuse directly.*distinctive terms or synonyms.*citation arrays `expand`.*`seen`/)
   assert.match(entry, /other tools require `project_id` `\{\{PROJECT_ID\}\}`/)
   assert.match(lookup, /`expand`.*`seen`/)
