@@ -1,6 +1,6 @@
 {
   "name": "foundocs",
-  "version": "0.7.44",
+  "version": "0.7.45",
   "description": "Connect coding agents to Foundocs and access bound projects from JavaScript",
   "foundocsRelease": {
     "summary": "Conversation reviews distinguish user exclusions from failures, the bridge rejects oversized requests before sending, and Dreaming and referenced-project writes have updated guidance."
@@ -41,11 +41,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/foundocs/foundocs-setup.git"
+    "url": "git+https://github.com/foundocs/agent-kit.git"
   },
-  "homepage": "https://github.com/foundocs/foundocs-setup#readme",
+  "homepage": "https://github.com/foundocs/agent-kit#readme",
   "bugs": {
-    "url": "https://github.com/foundocs/foundocs-setup/issues"
+    "url": "https://github.com/foundocs/agent-kit/issues"
   },
   "main": "./src/index.mjs",
   "types": "./src/index.d.mts"
